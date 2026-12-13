@@ -13,7 +13,7 @@ pnpm add @millwork-ts/core
 ```
 
 For WarpDrive and ember-data, also add
-[`@millwork-ts/warp-drive`](https://github.com/joegaudet/millwork/tree/main/packages/warp-drive).
+[`@millwork-ts/warp-drive`](https://github.com/ember-workbench/millwork/tree/main/packages/warp-drive).
 
 ## Terms
 

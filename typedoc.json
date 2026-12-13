@@ -44,7 +44,7 @@
   "navigationLinks": {
     "Home": "https://ember-workbench.dev/millwork/",
     "Guide": "https://ember-workbench.dev/millwork/guide/",
-    "GitHub": "https://github.com/joegaudet/millwork"
+    "GitHub": "https://github.com/ember-workbench/millwork"
   },
   "excludeInternal": true,
   "excludePrivate": true,

@@ -1,5 +1,5 @@
 {
-  "repo": "joegaudet/millwork",
+  "repo": "ember-workbench/millwork",
   "npm": {
     "packages": "packages/*",
     "build": "pnpm clean && pnpm build"

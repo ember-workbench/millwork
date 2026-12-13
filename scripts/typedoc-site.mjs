@@ -40,7 +40,7 @@ export function load(app) {
       about: {
         '@type': 'SoftwareSourceCode',
         name: 'Millwork',
-        codeRepository: 'https://github.com/joegaudet/millwork',
+        codeRepository: 'https://github.com/ember-workbench/millwork',
         programmingLanguage: 'TypeScript',
       },
       author: { '@type': 'Person', name: 'Joe Gaudet', url: 'https://joegaudet.com/' },

@@ -1,6 +1,6 @@
 # @millwork-ts/contract
 
-Run-time helpers for the code that [`@millwork-ts/codegen`](https://github.com/joegaudet/millwork/tree/main/packages/codegen) writes. Most apps do
+Run-time helpers for the code that [`@millwork-ts/codegen`](https://github.com/ember-workbench/millwork/tree/main/packages/codegen) writes. Most apps do
 not import it directly: the generated files do.
 
 ## Install
