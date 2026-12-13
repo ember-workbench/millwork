@@ -60,7 +60,7 @@ would import a library that you possibly do not have.
 
 Register the codecs before the store calls `transformations()`, because `transformations()`
 reads the registry when it runs. See the
-[`@millwork-ts/warp-drive` README](https://github.com/joegaudet/millwork/tree/main/packages/warp-drive#the-store).
+[`@millwork-ts/warp-drive` README](https://github.com/ember-workbench/millwork/tree/main/packages/warp-drive#the-store).
 
 ```ts
 import Decimal from 'decimal.js'

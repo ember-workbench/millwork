@@ -55,7 +55,7 @@ phone.hydrate('+14165551234', { metadata: max })?.getType()
 
 Register the codecs before the store calls `transformations()`, because `transformations()`
 reads the registry when it runs. See the
-[`@millwork-ts/warp-drive` README](https://github.com/joegaudet/millwork/tree/main/packages/warp-drive#the-store).
+[`@millwork-ts/warp-drive` README](https://github.com/ember-workbench/millwork/tree/main/packages/warp-drive#the-store).
 
 ```ts
 import { codecs } from '@millwork-ts/phone'
