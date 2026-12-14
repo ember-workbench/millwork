@@ -43,7 +43,7 @@ equals `"1.2.3+b"`. To sort versions, use `semver.compare`.
 
 Register the codecs before the store calls `transformations()`, because `transformations()`
 reads the registry when it runs. See the
-[`@millwork-ts/warp-drive` README](https://github.com/joegaudet/millwork/tree/main/packages/warp-drive#the-store).
+[`@millwork-ts/warp-drive` README](https://github.com/ember-workbench/millwork/tree/main/packages/warp-drive#the-store).
 
 ```ts
 import { codecs } from '@millwork-ts/semver'

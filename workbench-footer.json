@@ -4,9 +4,9 @@
     ["Guide", "guide/"],
     ["API", "api/"],
     ["Codegen", "codegen/"],
-    ["GitHub", "https://github.com/joegaudet/millwork"],
+    ["GitHub", "https://github.com/ember-workbench/millwork"],
     ["llms.txt", "llms.txt"],
-    ["Contributing", "https://github.com/joegaudet/millwork/blob/main/CONTRIBUTING.md"]
+    ["Contributing", "https://github.com/ember-workbench/millwork/blob/main/CONTRIBUTING.md"]
   ],
   "targets": [
     {

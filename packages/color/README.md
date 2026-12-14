@@ -61,7 +61,7 @@ tolerance of half of one 8-bit step. Thus `"#336699"` equals `"hsl(210 50% 40%)"
 
 Register the codecs before the store calls `transformations()`, because `transformations()`
 reads the registry when it runs. See the
-[`@millwork-ts/warp-drive` README](https://github.com/joegaudet/millwork/tree/main/packages/warp-drive#the-store).
+[`@millwork-ts/warp-drive` README](https://github.com/ember-workbench/millwork/tree/main/packages/warp-drive#the-store).
 
 ```ts
 import { codecs } from '@millwork-ts/color'

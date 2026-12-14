@@ -12,11 +12,11 @@
   "author": "Joe Gaudet joe@joegaudet.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/millwork.git",
+    "url": "git+https://github.com/ember-workbench/millwork.git",
     "directory": "packages/temporal"
   },
   "homepage": "https://ember-workbench.dev/millwork/",
-  "bugs": "https://github.com/joegaudet/millwork/issues",
+  "bugs": "https://github.com/ember-workbench/millwork/issues",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {
