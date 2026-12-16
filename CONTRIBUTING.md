@@ -10,11 +10,11 @@
 | `docs/site/`          | The website (see "The website")                                                                      |
 | `docs/prd/`           | The plan and the milestones, as a skillsaw PRD page                                                  |
 | `docs/adr/`           | Architecture decision records, as skillsaw ADR pages                                                 |
-| `docs/index.html`     | The knowledge base of the plan and the ADRs (`docs/tree.json`; see CLAUDE.md, "Plans and decisions") |
+| `docs/index.html`     | The knowledge base of the plan and the ADRs (`docs/tree.json`; see AGENTS.md, "Plans and decisions") |
 
 ## The gate
 
-See [CLAUDE.md](CLAUDE.md), section "The gate". CI runs the same commands on Node 22 and 24, and
+See [AGENTS.md](AGENTS.md), section "The gate". CI runs the same commands on Node 22 and 24, and
 runs the unit tests again with the lowest supported WarpDrive (5.8.0).
 
 ## The website
