@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/skills",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Installs the Millwork agent skills into the .claude/ directory of a repo.",
   "keywords": [
     "claude",

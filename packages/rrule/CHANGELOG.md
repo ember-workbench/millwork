@@ -1,5 +1,11 @@
 # @millwork-ts/rrule
 
+## 1.4.0
+
+### Patch Changes
+
+- @millwork-ts/core@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes
