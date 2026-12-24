@@ -26,17 +26,23 @@ export const mimeType = defineCodec<string, MimeType>({
     if (!is.string(raw)) fail('mime-type: not a string')
     const [, type = '', subtype = '', rest = ''] = /^([^/;\s]+)\/([^;\s]+)\s*(.*)$/.exec(raw) ?? []
     if (!TOKEN.test(type) || !TOKEN.test(subtype)) fail('mime-type: not type/subtype')
-    const parameters: Record<string, string> = {}
+    // A Map, because `object[name] = value` drops the name `__proto__`.
+    const parameters = new Map<string, string>()
     let tail = rest
     while (tail !== '') {
       const match = PARAMETER.exec(tail) ?? fail('mime-type: bad parameter')
       const [whole, name = '', value = ''] = match
-      parameters[name.toLowerCase()] = value.startsWith('"')
-        ? value.slice(1, -1).replace(/\\(.)/g, '$1')
-        : value
+      parameters.set(
+        name.toLowerCase(),
+        value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/g, '$1') : value,
+      )
       tail = tail.slice(whole.length)
     }
-    return { type: type.toLowerCase(), subtype: subtype.toLowerCase(), parameters }
+    return {
+      type: type.toLowerCase(),
+      subtype: subtype.toLowerCase(),
+      parameters: Object.fromEntries(parameters),
+    }
   },
   format,
 })

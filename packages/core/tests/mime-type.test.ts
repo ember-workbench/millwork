@@ -23,3 +23,8 @@ conformance(mimeType, {
   ],
   bad: ['text', 'text/', '/html', 'text/html; charset', 'a b/c', 42],
 })
+
+test('mime-type keeps a parameter with the name __proto__', () => {
+  const value = mimeType.hydrate('text/html; __proto__=x; a=b')
+  expect(mimeType.serialize(value)).toBe('text/html; __proto__=x; a=b')
+})
