@@ -38,6 +38,7 @@ The `wire` option selects the wire form. The names are the same as the `money` c
 - The `'minor'` and `'amount'` wires write the amount at the exponent of the currency. If
   digits are lost, `serialize` throws a `RangeError`.
 - The `'snapshot'` wire keeps the currency object of the wire. The base must be 10.
+- A scale on the wire is 0 to 1000. A larger scale is bad input.
 
 ## Options
 
@@ -61,8 +62,8 @@ amounts use `dinero.js/bigint`, and the value is a `Dinero<bigint>`. dinero.js c
 ## Equality
 
 `equals` is true when the currency codes are the same and the amounts are equal at a common
-scale. `19.99 USD` at scale 2 equals `19.990 USD` at scale 3. It uses the dinero.js `equal`
-function.
+scale. `19.99 USD` at scale 2 equals `19.990 USD` at scale 3. The comparison is
+exact.
 
 ## Example with WarpDrive
 
