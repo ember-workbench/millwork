@@ -58,23 +58,29 @@ function possibleDays(rule: RRule): boolean {
   return days.some(day => day !== 0 && Math.abs(day) <= longest)
 }
 
+function checkNumbers(rule: RRule): void {
+  for (const key of NUMERIC) {
+    const parts = [rule.origOptions[key]].flat()
+    if (!parts.every(part => part === undefined || part === null || Number.isFinite(part))) {
+      throw new TypeError(`rrule: ${key.toUpperCase()} is not a number`)
+    }
+  }
+}
+
+function checkRule(rule: RRule, options: RRuleOptions | undefined): void {
+  checkNumbers(rule)
+  // A negative step goes back in time, and rrule then iterates with no end.
+  if ((rule.origOptions.interval ?? 1) < 1) throw new TypeError('rrule: INTERVAL is below 1')
+  if (rule.origOptions.freq === lib.RRule.SECONDLY && !options?.allowSecondly) {
+    throw new TypeError('rrule: FREQ=SECONDLY needs the allowSecondly option')
+  }
+  if (!possibleDays(rule)) throw new TypeError('rrule: no month of BYMONTH has this BYMONTHDAY')
+}
+
 function check(value: RRule, options: RRuleOptions | undefined): RRule {
   // rrule iterates an EXRULE too, so it obeys the same rules.
   const rules = value instanceof RRuleSet ? [...value.rrules(), ...value.exrules()] : [value]
-  for (const rule of rules) {
-    for (const key of NUMERIC) {
-      const parts = [rule.origOptions[key]].flat()
-      if (!parts.every(part => part === undefined || part === null || Number.isFinite(part))) {
-        throw new TypeError(`rrule: ${key.toUpperCase()} is not a number`)
-      }
-    }
-    // A negative step goes back in time, and rrule then iterates with no end.
-    if ((rule.origOptions.interval ?? 1) < 1) throw new TypeError('rrule: INTERVAL is below 1')
-    if (rule.origOptions.freq === lib.RRule.SECONDLY && !options?.allowSecondly) {
-      throw new TypeError('rrule: FREQ=SECONDLY needs the allowSecondly option')
-    }
-    if (!possibleDays(rule)) throw new TypeError('rrule: no month of BYMONTH has this BYMONTHDAY')
-  }
+  for (const rule of rules) checkRule(rule, options)
   return value
 }
 
@@ -83,8 +89,8 @@ function check(value: RRule, options: RRuleOptions | undefined): RRule {
  * to an `RRuleSet` when the string has `EXDATE`, `RDATE` or more than one rule. Serialize uses
  * `toString()`, so a bare `FREQ=…` is written as `RRULE:FREQ=…`. `equals` compares the string
  * form. The value is not frozen, because rrule writes caches into the instance. Do not change it.
- * `FREQ=SECONDLY` is bad input unless `allowSecondly` is true. A `BYMONTHDAY` that no month of
- * `BYMONTH` has is bad input.
+ * `FREQ=SECONDLY` is bad input unless `allowSecondly` is true. An `INTERVAL` below 1, and a
+ * `BYMONTHDAY` that no month of `BYMONTH` has, are bad input. An `EXRULE` obeys the same rules.
  */
 export const rrule = defineCodec<string, RRule, RRuleOptions | undefined>({
   name: 'rrule',
