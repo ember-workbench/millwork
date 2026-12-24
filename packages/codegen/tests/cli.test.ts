@@ -59,6 +59,16 @@ describe('the CLI', () => {
     expect(text).toContain('Address: shape (shape: default)')
   })
 
+  test('--config with no file is an error, and it writes nothing', async () => {
+    const dir = app()
+    for (const args of [['--config'], ['--config', '--check']]) {
+      const sink = io()
+      expect(await run(args, { cwd: dir, ...sink })).toBe(1)
+      expect(sink.err.join('\n')).toContain('--config needs a file')
+    }
+    expect(existsSync(join(dir, 'generated'))).toBe(false)
+  })
+
   test('a missing config is an error with a hint', async () => {
     const sink = io()
     const dir = mkdtempSync(join(tmpdir(), 'millwork-codegen-'))

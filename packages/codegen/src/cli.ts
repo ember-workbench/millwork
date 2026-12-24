@@ -67,7 +67,10 @@ export async function loadConfig(cwd: string, path?: string): Promise<Config> {
 
 function option(args: readonly string[], name: string): string | undefined {
   const at = args.indexOf(name)
-  return at === -1 ? undefined : args[at + 1]
+  if (at === -1) return undefined
+  const value = args[at + 1]
+  if (!value || value.startsWith('-')) throw new ContractError(`${name} needs a file`)
+  return value
 }
 
 async function write(config: Config, io: CliIo): Promise<number> {
