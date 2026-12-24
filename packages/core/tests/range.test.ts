@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { bigint, decimal, numberString, rangeOf, type Range } from '../src/index.js'
+import { bigint, decimal, defineCodec, numberString, rangeOf, type Range } from '../src/index.js'
 import { conformance } from './conformance.js'
 
 const numbers = rangeOf(numberString)
@@ -59,4 +59,43 @@ conformance(rangeOf(bigint), {
     },
   ],
   bad: [],
+})
+
+test('the postgres form reads quotes and backslashes', () => {
+  const words = rangeOf(
+    defineCodec<string, string>({
+      name: 'word',
+      isValue: (input): input is string => typeof input === 'string',
+      parse: raw => raw,
+      format: value => value,
+    }),
+  )
+  const read = (raw: string) => {
+    const value = words.parse!(raw)
+    return [value.start, value.end, value.bounds]
+  }
+  expect(read('["a,b","c""d")')).toEqual(['a,b', 'c"d', '[)'])
+  expect(read('("a\\\\b","c\\"d"]')).toEqual(['a\\b', 'c"d', '(]'])
+  expect(read('[a"b,c"d,e]')).toEqual(['ab,cd', 'e', '[]'])
+  expect(read('(a\\b,)')).toEqual(['a\\b', null, '()'])
+  expect(read('["",)')).toEqual([null, null, '[)'])
+  for (const bad of ['[a]', '[a,b,c]', '["a,b]', '["a,b\\', '["a,b\\]', '[a,b', '[', '[)']) {
+    expect(() => words.parse!(bad), bad).toThrow(TypeError)
+  }
+  for (const value of ['a b', 'a"b', 'a\\b', '(', ',']) {
+    const range = { start: value, end: null, bounds: '[)', empty: false } as const
+    expect(words.parse!(words.serialize(range, { wire: 'postgres' })!)).toEqual(range)
+  }
+})
+
+test('each form that has no bounds takes the bounds option, and an open side is null', () => {
+  const codec = rangeOf(numberString)
+  const open = { start: null, end: null, bounds: '[]', empty: false } as const
+  const options = { bounds: '[]' } as const
+  expect(codec.parse!('../..', options)).toEqual(open)
+  expect(codec.parse!([null, null], options)).toEqual(open)
+  expect(codec.parse!({ start: null, end: null }, options)).toEqual(open)
+  expect(codec.serialize(open, { ...options, wire: 'iso' })).toBe('../..')
+  expect(codec.serialize(open, { ...options, wire: 'tuple' })).toEqual([null, null])
+  for (const bad of ['1/2/3', ['1'], 5]) expect(() => codec.parse!(bad as never)).toThrow(TypeError)
 })

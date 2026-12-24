@@ -145,3 +145,43 @@ test('parseIsoDuration rejects a unit that is too large for an exact number', ()
     expect(() => parseIsoDuration(`-PT${digits}S`)).toThrow(RangeError)
   }
 })
+
+describe('bad input of each parser', () => {
+  test('an offset out of range, and a second bracket with a zone', () => {
+    for (const offset of ['+24:00', '-05:60', '+5:00', 'x']) {
+      expect(() => parseRfc3339(`2026-12-01T14:30:00${offset}`), offset).toThrow(RangeError)
+    }
+    expect(parseRfc3339('2026-12-01T14:30:00+05:30').offsetMinutes).toBe(330)
+    expect(Object.is(parseRfc3339('2026-12-01T14:30:00-00:00').offsetMinutes, 0)).toBe(true)
+    for (const tail of ['[UTC][UTC]', '[UTC][=x]', '[u-ca=iso8601]', '[UTC]x', '[]', '[UTC']) {
+      expect(() => parseRfc9557(`2026-12-01T14:30:00Z${tail}`), tail).toThrow(RangeError)
+    }
+    expect(() => parseRfc9557('2026-12-01T14:30:00x[UTC]')).toThrow(RangeError)
+    expect(parseRfc9557('2026-12-01T14:30:00Z[u-ca=a=b][UTC]').annotations).toEqual({
+      'u-ca': 'a=b',
+    })
+  })
+
+  test('a leap year of a century, and values that are not text', () => {
+    expect(parseIsoDate('2000-02-29').day).toBe(29)
+    expect(() => parseIsoDate('1900-02-29')).toThrow(RangeError)
+    for (const parse of [parseYearMonth, parseLocalDateTime, parseRfc3339, parseRfc9557]) {
+      expect(() => parse(5 as never)).toThrow(RangeError)
+    }
+    expect(() => splitIsoInterval(5 as never)).toThrow(RangeError)
+  })
+
+  test('an epoch rounds down before 1970, and an unknown unit is bad', () => {
+    expect(parseEpoch(-1n, 'ns').epochMilliseconds).toBe(-1)
+    expect(parseEpoch(-1_000_000n, 'ns').epochMilliseconds).toBe(-1)
+    expect(() => parseEpoch(1, 'x' as never)).toThrow(RangeError)
+  })
+
+  test('an interval with no part, or with a part that is open', () => {
+    for (const text of ['/', '../..', 'a/b/c']) {
+      expect(() => splitIsoInterval(text), text).toThrow(RangeError)
+    }
+    expect(splitIsoInterval('2026-01-01/')).toEqual({ start: '2026-01-01' })
+    expect(splitIsoInterval('../-P1D')).toEqual({ duration: '-P1D' })
+  })
+})

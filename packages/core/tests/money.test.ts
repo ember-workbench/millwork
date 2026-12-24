@@ -152,3 +152,36 @@ test('a scale larger than 1000 on the wire is bad input, because it makes huge n
     expect(money.hydrate(snapshot(scale), { wire: 'snapshot' })).toBeUndefined()
   }
 })
+
+test('money: the errors of each wire', () => {
+  const parse = (raw: unknown, wire?: string) => () =>
+    money.parse!(raw as never, { wire: wire as never })
+  expect(parse({ amount: null, currency: 'USD' }, 'decimal')).toThrow('not a decimal string')
+  expect(parse({ amount: 1.5, currency: 'ZZZ' }, 'decimal')).toThrow('unknown currency')
+  expect(parse({ amount: '1.5', currency: 'ZZZ' }, 'decimal')).toThrow('unknown currency')
+  expect(parse({ amount: 'x', currency: 5 }, 'decimal')).toThrow('not a decimal: "x"')
+  expect(parse({ amount: 1, currency: 'USD' }, 'other')).toThrow('unknown wire: other')
+  expect(parse(5, 'other')).toThrow('not a money object')
+  expect(parse({ amount: 1, currency: 'USD', scale: -1 }, 'minor-scaled')).toThrow('not a scale')
+})
+
+test('money: a currency that is not in the table has a scale, but no minor unit', () => {
+  const gold = new Money(5n, 'XAU', 3)
+  expect(money.serialize(gold, { wire: 'snapshot' })).toEqual({
+    amount: 5,
+    currency: { code: 'XAU', base: 10, exponent: 3 },
+    scale: 3,
+  })
+  expect(() => money.serialize(gold)).toThrow('unknown currency: XAU')
+  expect(gold.toString()).toBe('0.005 XAU')
+})
+
+test('the Money constructor checks the amount, then the currency, then the scale', () => {
+  expect(() => new Money(1 as never, 'usd')).toThrow('amount is not a bigint: 1')
+  expect(() => new Money(1n, 'usd', -1)).toThrow('not a currency code: usd')
+  expect(() => new Money(1n, 5 as never)).toThrow('not a currency code: 5')
+  expect(() => new Money(1n, 'ZZZ')).toThrow('unknown currency: ZZZ')
+  for (const scale of [-1, 1.5]) {
+    expect(() => new Money(1n, 'USD', scale)).toThrow(`not a scale: ${scale}`)
+  }
+})
