@@ -138,3 +138,17 @@ conformance(money, {
   bad: [1999, '19.99'],
   badOptions: { wire: 'amount' },
 })
+
+test('a scale larger than 1000 on the wire is bad input, because it makes huge numbers', () => {
+  const at = (scale: number) => ({ amount: 1, currency: 'USD', scale })
+  const snapshot = (scale: number) => ({
+    amount: 1,
+    currency: { code: 'USD', base: 10, exponent: 2 },
+    scale,
+  })
+  expect(money.hydrate(at(1000), { wire: 'minor-scaled' })?.scale).toBe(1000)
+  for (const scale of [1001, 1e9]) {
+    expect(money.hydrate(at(scale), { wire: 'minor-scaled' })).toBeUndefined()
+    expect(money.hydrate(snapshot(scale), { wire: 'snapshot' })).toBeUndefined()
+  }
+})

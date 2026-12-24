@@ -107,10 +107,15 @@ function minor(value: Money): bigint {
   return rescale({ coefficient: value.amount, scale: value.scale }, exponent)
 }
 
+// The largest scale on the wire. A larger one makes `equals` build a huge number.
+const MAX_SCALE = 1000
+
 function code(input: unknown): string {
   return is.string(input) ? input.toUpperCase() : fail('currency is not a string')
 }
 
 function integer(input: unknown): number {
-  return is.safeInteger(input) && input >= 0 ? input : fail(`not a scale: ${String(input)}`)
+  return is.safeInteger(input) && input >= 0 && input <= MAX_SCALE
+    ? input
+    : fail(`not a scale: ${String(input)}`)
 }
