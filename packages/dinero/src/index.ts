@@ -52,10 +52,13 @@ export const dinero = defineCodec<DineroRaw, AnyDinero, DineroOptions | undefine
     const left = snapshot(a)
     const right = snapshot(b)
     if (left.currency.code !== right.currency.code) return false
-    // dinero `equal` normalizes the scale. It needs one amount type in both objects.
-    if (a.calculator === b.calculator) return equal(a as Dinero<number>, b as Dinero<number>)
-    const scale = Math.max(left.scale, right.scale)
-    return rescale(left.amount, left.scale, scale) === rescale(right.amount, right.scale, scale)
+    if (a.calculator !== b.calculator) return sameAmount(left, right)
+    // dinero `equal` knows each base, but it throws when an amount at the common scale is too
+    // large for a number. So a base 10 currency does not use it.
+    if (left.currency.base !== 10 || right.currency.base !== 10) {
+      return equal(a as Dinero<number>, b as Dinero<number>)
+    }
+    return left.currency.exponent === right.currency.exponent && sameAmount(left, right)
   },
   parse(raw, options) {
     const wire = options?.wire ?? 'minor'
@@ -131,6 +134,12 @@ function snapshot(value: AnyDinero): Snapshot {
     },
     scale: Number(scale),
   }
+}
+
+// Compares two base 10 amounts at the larger scale, with no loss.
+function sameAmount(left: Snapshot, right: Snapshot): boolean {
+  const scale = Math.max(left.scale, right.scale)
+  return rescale(left.amount, left.scale, scale) === rescale(right.amount, right.scale, scale)
 }
 
 // A shallow freeze. Core's deep freeze skips a frozen object, so it does not freeze the

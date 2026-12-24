@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { EUR, USD, dinero as makeDinero, toSnapshot, type Dinero } from 'dinero.js'
+import { EUR, MGA, USD, dinero as makeDinero, toSnapshot, type Dinero } from 'dinero.js'
 import { dinero as makeBigDinero, USD as BIG_USD } from 'dinero.js/bigint'
 
 import { codecs, dinero, type AnyDinero } from '../src/index.js'
@@ -135,6 +135,24 @@ describe('dinero', () => {
     expect(dinero.isValue({ amount: 1, currency: 'USD' })).toBe(false)
     expect(dinero.isValue(null)).toBe(false)
     expect(() => dinero.serialize({} as never)).toThrow(TypeError)
+  })
+
+  test('equals does not throw when the scales are far apart', () => {
+    const tiny = dinero.hydrate({ amount: 5e-324, currency: 'USD' }, { wire: 'decimal' })!
+    const cent = makeDinero({ amount: 1, currency: USD })
+    expect(dinero.equals(cent, tiny)).toBe(false)
+    expect(dinero.equals(tiny, cent)).toBe(false)
+    expect(dinero.equals(tiny, tiny)).toBe(true)
+  })
+
+  test('equals of one amount type compares the whole currency, and uses its base', () => {
+    const a = makeDinero({ amount: 100, currency: USD })
+    expect(
+      dinero.equals(a, makeDinero({ amount: 100, currency: { ...USD, exponent: 3 }, scale: 2 })),
+    ).toBe(false)
+    const ariary = makeDinero({ amount: 6, currency: MGA })
+    expect(dinero.equals(ariary, makeDinero({ amount: 30, currency: MGA, scale: 2 }))).toBe(true)
+    expect(dinero.equals(ariary, makeDinero({ amount: 60, currency: MGA, scale: 2 }))).toBe(false)
   })
 
   test('codecs is keyed by codec name', () => {
