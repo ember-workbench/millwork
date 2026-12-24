@@ -109,4 +109,16 @@ describe('rules and null', () => {
     expect(b!.rules).toEqual({ minimum: 1 })
     expect(c!.rules).toBeUndefined()
   })
+
+  test('a oneOf or anyOf with a null option is nullable', async () => {
+    const fields = await order(
+      {
+        a: { oneOf: [ref('A'), { type: 'null' }] },
+        b: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        c: { anyOf: [{ type: 'string' }] },
+      },
+      '3.1.0',
+    )
+    expect(fields.map(f => f.nullable)).toEqual([true, true, false])
+  })
 })

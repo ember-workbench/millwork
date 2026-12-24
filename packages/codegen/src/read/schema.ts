@@ -91,6 +91,15 @@ function rulesOf(schema: Schema): Rules {
   return rules as Rules
 }
 
+/** `true` when the value can be `null`: by `nullable`, by the `type` or by an option. */
+function isNullable(schema: Schema): boolean {
+  if (schema['nullable'] === true) return true
+  const type = schema['type']
+  if (is.array(type) && type.includes('null')) return true
+  const options = schema['oneOf'] ?? schema['anyOf']
+  return is.array(options) && (options as Schema[]).some(option => option['type'] === 'null')
+}
+
 /** Parses YAML or JSON text. */
 export function parseDocument(text: string, file: string): Schema {
   const document: unknown = parse(text)
@@ -429,13 +438,12 @@ export class SchemaWalker {
     const { schema: target, source } =
       is.string(ref) && !this.named(schema, at) ? this.resolve(ref, at) : { schema, source: at }
     const rules = rulesOf(target)
-    const type = target['type']
     const constant = is.string(target['const']) ? target['const'] : undefined
     return {
       name,
       type: this.typeOf(target, parent, name, source),
       optional: !required,
-      nullable: target['nullable'] === true || (is.array(type) && type.includes('null')),
+      nullable: isNullable(target),
       readOnly: target['readOnly'] === true,
       ...(Object.keys(rules).length > 0 ? { rules } : {}),
       ...(is.string(target['description']) ? { description: target['description'] } : {}),
