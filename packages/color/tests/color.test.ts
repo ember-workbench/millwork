@@ -54,7 +54,17 @@ describe('color', () => {
     expect(color.isValue(color.hydrate('#fff'))).toBe(true)
     expect(color.isValue({ r: 1, g: 1, b: 1 })).toBe(false)
     expect(color.isValue('#fff')).toBe(false)
+    expect(color.isValue({ mode: 'constructor' })).toBe(false)
+    expect(color.isValue({ mode: 'toString' })).toBe(false)
     expect(() => color.serialize('#fff' as never)).toThrow(TypeError)
+  })
+
+  test('equals reads a missing channel as 0, as the hex form does', () => {
+    const none = color.hydrate('rgb(none 144 255)')!
+    expect(none).not.toHaveProperty('r')
+    expect(color.equals(none, none)).toBe(true)
+    expect(color.equals(none, color.hydrate('rgb(0 144 255)')!)).toBe(true)
+    expect(color.equals(none, color.hydrate('rgb(30 144 255)')!)).toBe(false)
   })
 
   test('codecs is keyed by codec name', () => {

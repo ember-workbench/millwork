@@ -34,6 +34,8 @@ export type ColorRaw = string | RgbObject
 // Half of one 8-bit step: a hex round trip stays equal, and the next hex color is not equal.
 const TOLERANCE = 0.5 / 255 + 1e-9
 
+const CHANNELS = ['r', 'g', 'b'] as const
+
 const toRgb = converter('rgb')
 const toOklch = converter('oklch')
 
@@ -48,18 +50,15 @@ const MAX_LENGTH = 256
 export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
   name: 'color',
   isValue: (input): input is Color =>
-    input instanceof Object && isString((input as Color).mode) && !!getMode((input as Color).mode),
+    input instanceof Object && isString((input as Color).mode) && isMode((input as Color).mode),
   equals(a, b) {
     const x = toRgb(a)
     const y = toRgb(b)
-    return near(x.r, y.r) && near(x.g, y.g) && near(x.b, y.b) && near(x.alpha ?? 1, y.alpha ?? 1)
+    // culori leaves out a channel that is `none`. The hex form has 0 there.
+    return CHANNELS.every(key => near(x[key] ?? 0, y[key] ?? 0)) && near(alphaOf(x), alphaOf(y))
   },
   parse(raw) {
-    if (isString(raw)) {
-      // A long string makes the culori parse slow, and no CSS color is this long.
-      if (raw.length > MAX_LENGTH) fail(`not a color: longer than ${MAX_LENGTH} chars`)
-      return parse(raw) ?? fail(`not a color: ${raw}`)
-    }
+    if (isString(raw)) return parseCss(raw)
     if (!(raw instanceof Object)) fail('not a color')
     const { r, g, b, a } = raw
     const value: Color = { mode: 'rgb', r: channel(r), g: channel(g), b: channel(b) }
@@ -75,13 +74,32 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
       case 'oklch':
         return formatCss(toOklch(value))
       default:
-        return (toRgb(value).alpha ?? 1) < 1 ? formatHex8(value) : formatHex(value)
+        return writeHex(value)
     }
   },
 })
 
 /** Each codec in this package, keyed by its name. */
 export const codecs = Object.freeze({ color })
+
+// culori keeps the modes in a plain object, so `getMode('constructor')` also gives a value.
+function isMode(mode: Color['mode']): boolean {
+  return getMode(mode)?.mode === mode
+}
+
+function alphaOf(value: Color): number {
+  return value.alpha ?? 1
+}
+
+function parseCss(raw: string): Color {
+  // A long string makes the culori parse slow, and no CSS color is this long.
+  if (raw.length > MAX_LENGTH) fail(`not a color: longer than ${MAX_LENGTH} chars`)
+  return parse(raw) ?? fail(`not a color: ${raw}`)
+}
+
+function writeHex(value: Color): string {
+  return alphaOf(toRgb(value)) < 1 ? formatHex8(value) : formatHex(value)
+}
 
 function near(a: number, b: number): boolean {
   return Math.abs(a - b) <= TOLERANCE
