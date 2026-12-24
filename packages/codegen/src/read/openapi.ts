@@ -2,7 +2,7 @@
 // reads the schemas; this reader adds the operations.
 import is from '@sindresorhus/is'
 
-import { ContractError, type Contract, type Operation } from '../ir.js'
+import { ContractError, type Contract, type Operation, type Source } from '../ir.js'
 import { camel, pascal } from '../names.js'
 import { child, localResolver, parseDocument, SchemaWalker, type Schema } from './schema.js'
 
@@ -32,6 +32,13 @@ export class OpenApiReader extends SchemaWalker {
     this.readOperations()
   }
 
+  /** A request body or a response, or the one that its `$ref` names. */
+  target(node: unknown, at: Source): Schema | undefined {
+    if (!is.plainObject(node)) return undefined
+    const { $ref: ref } = node as Schema
+    return is.string(ref) ? this.resolve(ref, at).schema : (node as Schema)
+  }
+
   /** The JSON schema of the first JSON media type in a `content` map. */
   jsonContent(content: unknown): Schema | undefined {
     if (!is.plainObject(content)) return undefined
@@ -54,12 +61,12 @@ export class OpenApiReader extends SchemaWalker {
         const group = is.array(tags) && is.string(tags[0]) ? tags[0] : (path.split('/')[1] ?? 'api')
         const at = this.source(pointer)
         const params = [...path.matchAll(/\{([^}]+)\}/g)].map(match => paramName(match[1]!))
-        const body = this.jsonContent((op['requestBody'] as Schema | undefined)?.['content'])
+        const body = this.jsonContent(this.target(op['requestBody'], at)?.['content'])
         const responses = (op['responses'] as Record<string, Schema> | undefined) ?? {}
         const [status, response] = Object.entries(responses).find(([code]) =>
           /^2\d\d$/.test(code),
         ) ?? ['200', {}]
-        const responseSchema = this.jsonContent(response['content'])
+        const responseSchema = this.jsonContent(this.target(response, at)?.['content'])
         this.operations.push({
           id,
           method: method.toUpperCase() as Operation['method'],

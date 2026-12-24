@@ -166,3 +166,30 @@ describe('paths', () => {
     expect(out['requests.ts']).toContain('url: `/orders/${encodeURIComponent(id)}:cancel`')
   })
 })
+
+test('a response and a request body can be a $ref', async () => {
+  const Order = { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
+  const content = { 'application/json': { schema: ref('Order') } }
+  const text = JSON.stringify({
+    openapi: '3.0.3',
+    paths: {
+      '/orders': {
+        post: {
+          requestBody: { $ref: '#/components/requestBodies/Order' },
+          responses: { 201: { $ref: '#/components/responses/Order' } },
+        },
+      },
+    },
+    components: {
+      schemas: { Order },
+      requestBodies: { Order: { content } },
+      responses: { Order: { content } },
+    },
+  })
+  const contract = await readContract({ source: { path: 'a.json' } }, { read: () => text })
+  expect(contract.operations[0]).toMatchObject({
+    requestBody: { kind: 'ref', name: 'Order' },
+    response: { kind: 'ref', name: 'Order' },
+    status: 201,
+  })
+})
