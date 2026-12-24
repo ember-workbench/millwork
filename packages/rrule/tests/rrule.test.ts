@@ -129,4 +129,16 @@ describe('rules that are expensive to iterate', () => {
       onInvalid(undefined)
     }
   })
+
+  test('BYMONTHDAY=0 is bad input, because no month has a day 0', () => {
+    const report = vi.fn()
+    onInvalid(report)
+    try {
+      expect(rrule.hydrate('RRULE:FREQ=MINUTELY;BYMONTHDAY=0')).toBeUndefined()
+      expect(report).toHaveBeenCalledTimes(1)
+      expect(rrule.hydrate('RRULE:FREQ=MONTHLY;BYMONTHDAY=0,1')).toBeInstanceOf(RRule)
+    } finally {
+      onInvalid(undefined)
+    }
+  })
 })

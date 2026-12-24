@@ -54,7 +54,7 @@ function possibleDays(rule: RRule): boolean {
   if (days.length === 0) return true
   const months = list(rule.origOptions.bymonth)
   const longest = Math.max(...(months.length > 0 ? months : [1]).map(m => MONTH_DAYS[m - 1] ?? 0))
-  return days.some(day => Math.abs(day) <= longest)
+  return days.some(day => day !== 0 && Math.abs(day) <= longest)
 }
 
 function check(value: RRule, options: RRuleOptions | undefined): RRule {
