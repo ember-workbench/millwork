@@ -10,51 +10,54 @@ function firstOfClass(body: string): string | undefined {
   return body[0]
 }
 
+/** One part of a pattern: its text, and the index after it. `text` is `undefined` when it is not simple. */
+interface Part {
+  readonly text: string | undefined
+  readonly next: number
+}
+
+/** The character that an escape such as `\d` or `\.` accepts. */
+function escaped(char: string): string | undefined {
+  return CLASSES[char] ?? (/[A-Za-z0-9]/.test(char) ? undefined : char)
+}
+
+/** One character of the pattern: a literal, an escape or a class. */
+function readUnit(source: string, at: number): Part {
+  const char = source[at]!
+  if (char === '\\') return { text: escaped(source[at + 1]!), next: at + 2 }
+  if (char !== '[') return { text: '()|.'.includes(char) ? undefined : char, next: at + 1 }
+  const end = source.indexOf(']', at + 1)
+  return { text: end === -1 ? undefined : firstOfClass(source.slice(at + 1, end)), next: end + 1 }
+}
+
+/** The least count of a quantifier, and the index after it. `NaN` is a count that is not valid. */
+function readCount(source: string, at: number): { count: number; next: number } {
+  const quantifier = source[at]
+  if (quantifier === '?' || quantifier === '*') return { count: 0, next: at + 1 }
+  if (quantifier === '+') return { count: 1, next: at + 1 }
+  if (quantifier !== '{') return { count: 1, next: at }
+  const end = source.indexOf('}', at)
+  const count = end === -1 ? Number.NaN : Number(source.slice(at + 1, end).split(',')[0])
+  return { count, next: end + 1 }
+}
+
 /**
  * The shortest string that a simple pattern accepts: literal characters, `\d`, `\w`, character
  * classes and the quantifiers `?`, `*`, `+`, `{n}` and `{n,m}`. It gives `undefined` for groups,
  * alternation and other forms.
  */
 function fromPattern(pattern: string): string | undefined {
-  let source = pattern
-  if (source.startsWith('^')) source = source.slice(1)
-  if (source.endsWith('$')) source = source.slice(0, -1)
+  const start = pattern.startsWith('^') ? 1 : 0
+  const source = pattern.slice(start, pattern.endsWith('$') ? -1 : undefined)
   let out = ''
-  let i = 0
-  while (i < source.length) {
-    let unit: string | undefined
-    const char = source[i]!
-    if (char === '[') {
-      const end = source.indexOf(']', i + 1)
-      if (end === -1) return undefined
-      unit = firstOfClass(source.slice(i + 1, end))
-      i = end + 1
-    } else if (char === '\\') {
-      const next = source[i + 1]!
-      unit = CLASSES[next] ?? (/[A-Za-z0-9]/.test(next) ? undefined : next)
-      i += 2
-    } else if ('()|.'.includes(char)) {
-      return undefined
-    } else {
-      unit = char
-      i += 1
-    }
-    if (unit === undefined) return undefined
-    let count = 1
-    const quantifier = source[i]
-    if (quantifier === '?' || quantifier === '*') {
-      count = 0
-      i += 1
-    } else if (quantifier === '+') {
-      i += 1
-    } else if (quantifier === '{') {
-      const end = source.indexOf('}', i)
-      const min = Number(source.slice(i + 1, end).split(',')[0])
-      if (end === -1 || Number.isNaN(min)) return undefined
-      count = min
-      i = end + 1
-    }
-    out += unit.repeat(count)
+  let at = 0
+  while (at < source.length) {
+    const unit = readUnit(source, at)
+    if (unit.text === undefined) return undefined
+    const { count, next } = readCount(source, unit.next)
+    if (Number.isNaN(count)) return undefined
+    out += unit.text.repeat(count)
+    at = next
   }
   return out
 }
@@ -116,6 +119,19 @@ function firstNumber(rules: Rules): number {
   return 1
 }
 
+/** The multiples of a step above and below a number, with no float noise: 3 * 0.1 is 0.3. */
+function multiplesNear(value: number, step: number): number[] {
+  const count = value / step
+  return [Math.ceil(count), Math.floor(count)].map(n => Number((n * step).toPrecision(12)))
+}
+
+/** The middle of the range, for a number with no step. */
+function middle(first: number, rules: Rules): number {
+  const low = rules.minimum ?? rules.exclusiveMinimum ?? first
+  const high = rules.maximum ?? rules.exclusiveMaximum ?? first
+  return (low + high) / 2
+}
+
 /**
  * A number that the rules of a field accept. When nothing here fits, it gives the first number,
  * and the check of the mocks shows the problem.
@@ -123,17 +139,12 @@ function firstNumber(rules: Rules): number {
 export function sampleNumber(rules: Rules, integer: boolean): number {
   const first = firstNumber(rules)
   const step = rules.multipleOf ?? (integer ? 1 : undefined)
-  const low = rules.minimum ?? rules.exclusiveMinimum ?? first
-  const high = rules.maximum ?? rules.exclusiveMaximum ?? first
   const onStep = (value: number) =>
     step === undefined || near(value / step, Math.round(value / step))
-  // A multiple of the step, with no float noise: 3 * 0.1 is 0.3.
-  const multiple = (count: number) => Number((count * (step ?? 1)).toPrecision(12))
   const candidates = [
     first,
-    ...(step === undefined ? [(low + high) / 2] : []),
-    multiple(Math.ceil(first / (step ?? 1))),
-    multiple(Math.floor(first / (step ?? 1))),
+    ...(step === undefined ? [middle(first, rules)] : []),
+    ...multiplesNear(first, step ?? 1),
   ]
   return candidates.find(value => inRange(value, rules) && onStep(value)) ?? first
 }
