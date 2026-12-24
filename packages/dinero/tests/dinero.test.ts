@@ -172,6 +172,14 @@ describe('dinero', () => {
     expect(dinero.hydrate({ amount: 5, currency: 'constructor' }, { currencies })).toBeUndefined()
   })
 
+  test('an unknown wire is bad input on read, after the check of the raw', () => {
+    const wire = 'other' as never
+    expect(() => dinero.parse?.({ amount: 1, currency: 'USD' }, { wire })).toThrow(
+      'unknown wire: other',
+    )
+    expect(() => dinero.parse?.(5, { wire })).toThrow('not a money object')
+  })
+
   test('codecs is keyed by codec name', () => {
     expect(codecs).toEqual({ dinero })
   })
