@@ -206,9 +206,34 @@ describe('rollback of one path', () => {
     expect(after({ pay: { last4: '2' } }, ['pay', 'last4'], { pay: {} })['pay']).toEqual({})
   })
 
-  test('a field that the class does not have', () => {
+  test('a field that the class does not have, and a field that goes away', () => {
     expect(after({ other: 2 }, ['other'], { other: 1 })).toEqual({ other: 1 })
-    expect(after({ other: 2 }, ['other'], {})).toEqual({})
+    expect(after({ other: 2, meta: 1 }, ['other'], {})).toStrictEqual({ meta: 1 })
+  })
+
+  test('a removed member goes back to its remote index', () => {
+    const three = { lines: [row('a', '1'), row('b', '1'), row('c', '1')] }
+    const local = { lines: [row('a', '1'), row('c', '1')] }
+    expect(after(local, ['lines', 'b'], three)).toEqual(three)
+  })
+
+  test('the remote class gives the fields when the local raw has no discriminator', () => {
+    const Outer = shape({
+      type: 'raw-outer',
+      fields: [{ name: 'pay', shape: { doc: Doc } }],
+    })
+    const remoteRaw = { pay: { $type: 'doc', first: row('a', '1') } }
+    let local: unknown = { pay: { first: row('b', '2') } }
+    const binding: Binding = {
+      read: () => local,
+      remote: () => remoteRaw,
+      write: next => {
+        local = next
+      },
+    }
+    const outer = new Slot({ shape: Outer }, binding).node() as Shape
+    outer.rollback(['pay', 'first', 'qty'])
+    expect(local).toEqual({ pay: { first: row('b', '1') } })
   })
 })
 
@@ -326,6 +351,10 @@ describe('members and nodes', () => {
     expect(lines.prepare(new RawWrite(raw))).toBe(raw)
     expect(lines.prepare([{ sku: 'b' }])).toEqual(raw)
     expect(() => new Slot({ codec: 'decimal' }, binding)).toThrow('a Slot holds a shape')
+    const poly = new Slot({ shape: { line: Line } }, binding)
+    expect(poly.node({ $type: 'line' })).toBeInstanceOf(Line)
+    const nulled = new Slot({ shape: { line: Line }, discriminator: null as never }, binding)
+    expect(nulled.node({ $type: 'line' })).toBeInstanceOf(Line)
   })
 })
 

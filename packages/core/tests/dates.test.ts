@@ -20,7 +20,14 @@ describe('date-only and time', () => {
     expect(date).toEqual({ year: 2026, month: 12, day: 1 })
     expect(Object.isFrozen(date)).toBe(true)
     expect(parseIsoDate('2024-02-29').day).toBe(29)
-    for (const bad of ['2025-02-29', '2026-13-01', '2026-1-1', '2026-12-01T00:00', '']) {
+    for (const bad of [
+      '2025-02-29',
+      '2026-01-00',
+      '2026-13-01',
+      '2026-1-1',
+      '2026-12-01T00:00',
+      '',
+    ]) {
       expect(() => parseIsoDate(bad), bad).toThrow(RangeError)
     }
   })

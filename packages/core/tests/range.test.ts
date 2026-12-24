@@ -79,7 +79,17 @@ test('the postgres form reads quotes and backslashes', () => {
   expect(read('[a"b,c"d,e]')).toEqual(['ab,cd', 'e', '[]'])
   expect(read('(a\\b,)')).toEqual(['a\\b', null, '()'])
   expect(read('["",)')).toEqual([null, null, '[)'])
-  for (const bad of ['[a]', '[a,b,c]', '["a,b]', '["a,b\\', '["a,b\\]', '[a,b', '[', '[)']) {
+  for (const bad of [
+    '[a]',
+    '[a,b,c]',
+    '["a,b]',
+    '[a,"b]',
+    '["a,b\\',
+    '["a,b\\]',
+    '[a,b',
+    '[',
+    '[)',
+  ]) {
     expect(() => words.parse!(bad), bad).toThrow(TypeError)
   }
   for (const value of ['a b', 'a"b', 'a\\b', '(', ',']) {

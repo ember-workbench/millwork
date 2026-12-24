@@ -39,6 +39,7 @@ conformance(geojson, {
     { type: 'Circle', coordinates: [0, 0] },
     { type: 'Point' },
     { type: 'Feature', properties: {} },
+    { type: 'Feature', geometry: null },
     { type: 'FeatureCollection' },
     { type: 'GeometryCollection' },
     'Point',

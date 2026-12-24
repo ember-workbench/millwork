@@ -28,3 +28,9 @@ test('mime-type keeps a parameter with the name __proto__', () => {
   const value = mimeType.hydrate('text/html; __proto__=x; a=b')
   expect(mimeType.serialize(value)).toBe('text/html; __proto__=x; a=b')
 })
+
+test('mime-type reads and writes a backslash in quotes', () => {
+  const value = mimeType.hydrate('a/b; c="d\\"e\\\\"')
+  expect(value?.parameters).toEqual({ c: 'd"e\\' })
+  expect(mimeType.serialize(value)).toBe('a/b; c="d\\"e\\\\"')
+})
