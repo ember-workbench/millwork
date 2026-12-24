@@ -58,7 +58,8 @@ function possibleDays(rule: RRule): boolean {
 }
 
 function check(value: RRule, options: RRuleOptions | undefined): RRule {
-  const rules = value instanceof RRuleSet ? value.rrules() : [value]
+  // rrule iterates an EXRULE too, so it obeys the same rules.
+  const rules = value instanceof RRuleSet ? [...value.rrules(), ...value.exrules()] : [value]
   for (const rule of rules) {
     for (const key of NUMERIC) {
       const parts = [rule.origOptions[key]].flat()

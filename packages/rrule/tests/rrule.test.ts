@@ -99,4 +99,21 @@ describe('rules that are expensive to iterate', () => {
       onInvalid(undefined)
     }
   })
+
+  test('an EXRULE line obeys the same rules as an RRULE line', () => {
+    const report = vi.fn()
+    onInvalid(report)
+    try {
+      const set = (exrule: string) =>
+        `DTSTART:20240101T000000Z\nRRULE:FREQ=DAILY\nEXRULE:${exrule}`
+      expect(rrule.hydrate(set('FREQ=SECONDLY'))).toBeUndefined()
+      expect(rrule.hydrate(set('FREQ=MINUTELY;BYMONTH=2;BYMONTHDAY=30'))).toBeUndefined()
+      expect(rrule.hydrate(set('FREQ=DAILY;COUNT=abc'))).toBeUndefined()
+      expect(report).toHaveBeenCalledTimes(3)
+      expect(rrule.hydrate(set('FREQ=SECONDLY'), { allowSecondly: true })).toBeInstanceOf(RRuleSet)
+      expect(rrule.hydrate(set('FREQ=WEEKLY'))).toBeInstanceOf(RRuleSet)
+    } finally {
+      onInvalid(undefined)
+    }
+  })
 })
