@@ -226,3 +226,42 @@ describe('sample values obey the rules of the field', () => {
     expect(out['mocks.ts']).toContain(`  n: ${sample},`)
   })
 })
+
+describe('the JSON:API profile', () => {
+  const resource = (relationships?: Json) => ({
+    type: 'object',
+    required: ['type', 'id'],
+    properties: {
+      type: { type: 'string', const: 'orders' },
+      id: { type: 'string' },
+      attributes: { type: 'object', properties: { note: { type: 'string' } } },
+      ...(relationships ? { relationships: { type: 'object', properties: relationships } } : {}),
+    },
+  })
+
+  test('a response can be an enum or a union', async () => {
+    const State = { type: 'string', enum: ['open', 'done'] }
+    const text = openapi(
+      { OrderResource: resource(), State },
+      { '/state': { get: { responses: ok(ref('State')) } } },
+      '3.1.0',
+    )
+    const contract = await readContract({ source: { path: 'a.json' } }, { read: () => text })
+    expect(contract.kind).toBe('jsonapi')
+    expect(contract.operations[0]!.response).toEqual({ kind: 'ref', name: 'State' })
+  })
+
+  test('the error of a bad relationship names the source, also when it has a description', async () => {
+    const link = {
+      type: 'object',
+      description: 'The buyer.',
+      properties: { data: { type: 'object', properties: { id: { type: 'string' } } } },
+    }
+    const text = openapi({ OrderResource: resource({ buyer: link }) }, {}, '3.1.0')
+    await expect(
+      readContract({ source: { path: 'a.json' } }, { read: () => text }),
+    ).rejects.toThrow(
+      'OrderResource.relationships.buyer: the identifier needs a "type" constant that names a resource (a.json#/components/schemas/OrderResource)',
+    )
+  })
+})

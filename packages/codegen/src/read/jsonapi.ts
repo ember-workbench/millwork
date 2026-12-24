@@ -73,7 +73,7 @@ export function applyJsonApi(contract: Contract, force: boolean): Contract {
       if (!target) {
         throw new ContractError(
           `${object.name}.relationships.${link.name}: the identifier needs a "type" constant that names a resource`,
-          link.description ? undefined : object.source,
+          object.source,
         )
       }
       const many = data.type.kind === 'array'
@@ -100,9 +100,10 @@ export function applyJsonApi(contract: Contract, force: boolean): Contract {
   // A response document gives its `data`.
   const unwrap = (type: TypeRef | undefined): TypeRef | undefined => {
     const name = type?.kind === 'ref' ? type.name : undefined
-    const document = name ? (types.get(name) as ObjectType | undefined) : undefined
+    const document = name ? types.get(name) : undefined
+    if (document?.kind !== 'object') return type
     const data = fieldNamed(document, 'data')
-    if (!document || document.kind !== 'object' || !data) return type
+    if (!data) return type
     removed.add(document.name)
     for (const field of document.fields) {
       const inner = refName(field.type)
