@@ -54,6 +54,8 @@ describe('color', () => {
     expect(color.isValue(color.hydrate('#fff'))).toBe(true)
     expect(color.isValue({ r: 1, g: 1, b: 1 })).toBe(false)
     expect(color.isValue('#fff')).toBe(false)
+    expect(color.isValue({ mode: 'constructor' })).toBe(false)
+    expect(color.isValue({ mode: 'toString' })).toBe(false)
     expect(() => color.serialize('#fff' as never)).toThrow(TypeError)
   })
 

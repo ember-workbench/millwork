@@ -50,7 +50,7 @@ const MAX_LENGTH = 256
 export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
   name: 'color',
   isValue: (input): input is Color =>
-    input instanceof Object && isString((input as Color).mode) && !!getMode((input as Color).mode),
+    input instanceof Object && isString((input as Color).mode) && isMode((input as Color).mode),
   equals(a, b) {
     const x = toRgb(a)
     const y = toRgb(b)
@@ -85,6 +85,11 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
 
 /** Each codec in this package, keyed by its name. */
 export const codecs = Object.freeze({ color })
+
+// culori keeps the modes in a plain object, so `getMode('constructor')` also gives a value.
+function isMode(mode: Color['mode']): boolean {
+  return getMode(mode)?.mode === mode
+}
 
 function alphaOf(value: Color): number {
   return value.alpha ?? 1
