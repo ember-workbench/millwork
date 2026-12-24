@@ -21,3 +21,16 @@ conformance(ratio, {
   ],
   bad: ['16', '16:0', 'a:b', '16:9:1', { num: 1 }, { num: 1, den: 0 }, 1.5],
 })
+
+test('ratio reads each string that it writes', () => {
+  for (const value of [
+    { num: -1, den: 2 },
+    { num: 0.0000001, den: 2 },
+    { num: 1e21, den: 3 },
+  ]) {
+    const raw = ratio.serialize(value)
+    expect(ratio.hydrate(raw), String(raw)).toEqual(value)
+  }
+  expect(ratio.serialize({ num: 0.0000001, den: 2 })).toBe('0.0000001:2')
+  expect(ratio.hydrate('16:-9')).toBeUndefined()
+})

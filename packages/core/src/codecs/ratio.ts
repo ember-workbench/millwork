@@ -1,7 +1,7 @@
 import is from '@sindresorhus/is'
 
 import { defineCodec } from '../codec.js'
-import { fail } from '../internal.js'
+import { fail, plainNumber } from '../internal.js'
 
 /** A ratio such as 16:9. The value is a frozen plain object. */
 export interface Ratio {
@@ -24,7 +24,7 @@ export const ratio = defineCodec<string | Ratio, Ratio, RatioOptions | undefined
   parse(raw) {
     const [num, den] = is.string(raw)
       ? raw.split(':').length === 2
-        ? raw.split(':').map(term => (/^\d+(?:\.\d+)?$/.test(term) ? Number(term) : Number.NaN))
+        ? raw.split(':').map(term => (/^-?\d+(?:\.\d+)?$/.test(term) ? Number(term) : Number.NaN))
         : []
       : is.plainObject(raw)
         ? [raw.num, raw.den]
@@ -35,5 +35,7 @@ export const ratio = defineCodec<string | Ratio, Ratio, RatioOptions | undefined
     return { num, den }
   },
   format: (value, options) =>
-    options?.wire === 'object' ? { num: value.num, den: value.den } : `${value.num}:${value.den}`,
+    options?.wire === 'object'
+      ? { num: value.num, den: value.den }
+      : `${plainNumber(value.num)}:${plainNumber(value.den)}`,
 })

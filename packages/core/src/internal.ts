@@ -42,6 +42,11 @@ export function numberToParts(value: number): DecimalParts {
   return parseDecimalParts(String(value), true)
 }
 
+/** Writes a finite number with no exponent: `1e-7` is `0.0000001`. */
+export function plainNumber(value: number): string {
+  return formatDecimalParts(numberToParts(value))
+}
+
 /** Writes `coefficient / 10 ** scale` as a plain decimal string. */
 export function formatDecimalParts({ coefficient, scale }: DecimalParts): string {
   const negative = coefficient < 0n
