@@ -86,3 +86,19 @@ test('a quantity string or unit longer than 256 chars is bad input, and is rejec
     onInvalid(undefined)
   }
 })
+
+test('a unit with its own number is bad input, because the codec cannot keep that number', () => {
+  const report = vi.fn()
+  onInvalid(report)
+  try {
+    expect(quantity.hydrate({ value: 2, unit: '3 kg' })).toBeUndefined()
+    expect(quantity.hydrate({ value: 2, unit: '10' })).toBeUndefined()
+    expect(report).toHaveBeenCalledTimes(2)
+    expect(quantity.serialize(quantity.hydrate({ value: 2, unit: '1/s' }))).toEqual({
+      value: 2,
+      unit: '1/s',
+    })
+  } finally {
+    onInvalid(undefined)
+  }
+})

@@ -39,6 +39,10 @@ function parse(raw: QuantityRaw): Qty {
   if (!Number.isFinite(value) || String(unit) !== unit) {
     throw new TypeError('quantity: need { value: number, unit: string }')
   }
+  // js-quantities reads the unit "3 kg" and drops the 3. The unit "1/s" has the number 1.
+  if (LEADING_NUMBER.test(unit) && Qty(unit).scalar !== 1) {
+    throw new TypeError(`quantity: a number in the unit ${unit}`)
+  }
   return Qty(value as number, unit)
 }
 
