@@ -91,6 +91,11 @@ function bad(kind: string, text: unknown): never {
   throw new RangeError(`not an ISO ${kind}: ${JSON.stringify(text)}`)
 }
 
+// Matches a text. A value that is not a string is bad input too.
+function match(pattern: RegExp, text: string, kind: string): RegExpExecArray {
+  return (is.string(text) && pattern.exec(text)) || bad(kind, text)
+}
+
 function daysInMonth(year: number, month: number): number {
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
   return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0
@@ -98,17 +103,18 @@ function daysInMonth(year: number, month: number): number {
 
 /** Reads `"2026-12-01"`. */
 export function parseIsoDate(text: string): DateRecord {
-  const [, y, m, d] = (is.string(text) && DATE.exec(text)) || bad('date', text)
+  const [, y, m, d] = match(DATE, text, 'date')
   const year = Number(y)
   const month = Number(m)
   const day = Number(d)
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) bad('date', text)
+  // A month out of range has 0 days.
+  if (day < 1 || day > daysInMonth(year, month)) bad('date', text)
   return Object.freeze({ year, month, day })
 }
 
 /** Reads `"2026-12"`. */
 export function parseYearMonth(text: string): YearMonthRecord {
-  const [, y, m] = (is.string(text) && YEAR_MONTH.exec(text)) || bad('year-month', text)
+  const [, y, m] = match(YEAR_MONTH, text, 'year-month')
   const month = Number(m)
   if (month < 1 || month > 12) bad('year-month', text)
   return Object.freeze({ year: Number(y), month })
@@ -116,7 +122,7 @@ export function parseYearMonth(text: string): YearMonthRecord {
 
 /** Reads `"14:30"`, `"14:30:05"` or `"14:30:05.123456789"`. */
 export function parseIsoTime(text: string): TimeRecord {
-  const [, h, m, s = '0', fraction = ''] = (is.string(text) && TIME.exec(text)) || bad('time', text)
+  const [, h, m, s = '0', fraction = ''] = match(TIME, text, 'time')
   const hour = Number(h)
   const minute = Number(m)
   const second = Number(s)
@@ -126,31 +132,36 @@ export function parseIsoTime(text: string): TimeRecord {
 
 /** Reads `"2026-12-01T14:30:00"`, with no offset and no zone. */
 export function parseLocalDateTime(text: string): LocalDateTimeRecord {
-  const [, date = '', time = '', rest] =
-    (is.string(text) && DATE_TIME.exec(text)) || bad('local date-time', text)
+  const [, date = '', time = '', rest] = match(DATE_TIME, text, 'local date-time')
   if (rest !== '') bad('local date-time', text)
   return Object.freeze({ ...parseIsoDate(date), ...parseIsoTime(time) })
 }
 
 /** Reads an RFC 3339 date-time with an offset or `Z`, such as `"2026-12-01T14:30:00-05:00"`. */
 export function parseRfc3339(text: string): OffsetDateTimeRecord {
-  const [, date = '', time = '', rest = ''] =
-    (is.string(text) && DATE_TIME.exec(text)) || bad('date-time', text)
+  const [, date = '', time = '', rest = ''] = match(DATE_TIME, text, 'date-time')
   return offsetDateTime(date, time, rest, text)
 }
 
-function offsetDateTime(date: string, time: string, offsetText: string, text: string) {
+// Reads `Z` or `±hh:mm`.
+function parseOffset(offsetText: string, text: string): { offset: string; offsetMinutes: number } {
   const [, zulu, sign, oh, om] = OFFSET.exec(offsetText) ?? bad('date-time offset', text)
-  const offsetMinutes = zulu ? 0 : (sign === '-' ? -1 : 1) * (Number(oh) * 60 + Number(om))
-  if (Number(oh ?? 0) > 23 || Number(om ?? 0) > 59) bad('date-time offset', text)
+  if (zulu) return { offset: 'Z', offsetMinutes: 0 }
+  if (Number(oh) > 23 || Number(om) > 59) bad('date-time offset', text)
+  const minutes = Number(oh) * 60 + Number(om)
+  return { offset: `${sign}${oh}:${om}`, offsetMinutes: (sign === '-' ? -minutes : minutes) || 0 }
+}
+
+function offsetDateTime(date: string, time: string, offsetText: string, text: string) {
+  const { offset, offsetMinutes } = parseOffset(offsetText, text)
   const local = { ...parseIsoDate(date), ...parseIsoTime(time) }
   const at = new Date(0)
   at.setUTCFullYear(local.year, local.month - 1, local.day)
   at.setUTCHours(local.hour, local.minute, local.second, Math.floor(local.nanosecond / 1e6))
   return Object.freeze({
     ...local,
-    offset: zulu ? 'Z' : `${sign}${oh}:${om}`,
-    offsetMinutes: offsetMinutes || 0,
+    offset,
+    offsetMinutes,
     epochMilliseconds: at.getTime() - offsetMinutes * 60_000,
   })
 }
@@ -161,45 +172,47 @@ function offsetDateTime(date: string, time: string, offsetText: string, text: st
  * given in `annotations`. The critical flag (`!`) is read and dropped.
  */
 export function parseRfc9557(text: string): ZonedDateTimeRecord {
-  const [, date = '', time = '', rest = ''] =
-    (is.string(text) && DATE_TIME.exec(text)) || bad('zoned date-time', text)
+  const [, date = '', time = '', rest = ''] = match(DATE_TIME, text, 'zoned date-time')
   const bracket = rest.indexOf('[')
   if (bracket < 0) bad('zoned date-time', text)
   const base = offsetDateTime(date, time, rest.slice(0, bracket), text)
+  return Object.freeze({ ...base, ...parseAnnotations(rest.slice(bracket), text) })
+}
+
+const ANNOTATION = /\[!?([^\][]+)\]/g
+
+// Reads the brackets after the offset: one time zone, and `key=value` annotations.
+function parseAnnotations(brackets: string, text: string) {
   let timeZone: string | undefined
   // A Map, because `object[key] = value` drops the key `__proto__`.
   const annotations = new Map<string, string>()
-  for (const [whole, body = ''] of rest.slice(bracket).matchAll(/\[!?([^\][]+)\]/g)) {
-    if (!whole) continue
+  for (const [, body = ''] of brackets.matchAll(ANNOTATION)) {
     const eq = body.indexOf('=')
-    if (eq < 0 && is.undefined(timeZone)) timeZone = body
-    else if (eq > 0) annotations.set(body.slice(0, eq), body.slice(eq + 1))
+    if (eq > 0) annotations.set(body.slice(0, eq), body.slice(eq + 1))
+    else if (eq < 0 && is.undefined(timeZone)) timeZone = body
     else bad('zoned date-time', text)
   }
-  if (rest.slice(bracket).replace(/\[!?[^\][]+\]/g, '') !== '' || is.undefined(timeZone)) {
-    bad('zoned date-time', text)
-  }
-  return Object.freeze({
-    ...base,
-    timeZone,
-    annotations: Object.freeze(Object.fromEntries(annotations)),
-  })
+  const rest = brackets.replace(ANNOTATION, '')
+  if (rest !== '' || is.undefined(timeZone)) bad('zoned date-time', text)
+  return { timeZone, annotations: Object.freeze(Object.fromEntries(annotations)) }
 }
 
-const NANOS: Readonly<Record<EpochUnit, bigint>> = {
+/** The nanoseconds in each epoch unit. */
+export const NANOS: Readonly<Record<EpochUnit, bigint>> = {
   s: 1_000_000_000n,
   ms: 1_000_000n,
   us: 1000n,
   ns: 1n,
 }
 
+function epochInteger(value: number | string): bigint {
+  if (is.safeInteger(value) || (is.string(value) && /^-?\d+$/.test(value))) return BigInt(value)
+  return bad('epoch', value)
+}
+
 /** Reads an epoch number in seconds, milliseconds, microseconds or nanoseconds. It must be an integer. */
 export function parseEpoch(value: number | string | bigint, unit: EpochUnit): EpochRecord {
-  let whole: bigint
-  if (is.bigint(value)) whole = value
-  else if (is.safeInteger(value)) whole = BigInt(value)
-  else if (is.string(value) && /^-?\d+$/.test(value)) whole = BigInt(value)
-  else bad('epoch', value)
+  const whole = is.bigint(value) ? value : epochInteger(value)
   const epochNanoseconds = whole * (NANOS[unit] ?? bad('epoch unit', unit))
   let millis = epochNanoseconds / 1_000_000n
   if (epochNanoseconds < 0n && epochNanoseconds % 1_000_000n !== 0n) millis -= 1n
@@ -208,8 +221,7 @@ export function parseEpoch(value: number | string | bigint, unit: EpochUnit): Ep
 
 /** Reads an ISO 8601 duration such as `"P1Y2M3DT4H5M6.5S"`. Only seconds can have a fraction. */
 export function parseIsoDuration(text: string): DurationRecord {
-  const match = (is.string(text) && DURATION.exec(text)) || bad('duration', text)
-  const [, sign, y, mo, w, d, h, mi, s, fraction = ''] = match
+  const [, sign, y, mo, w, d, h, mi, s, fraction = ''] = match(DURATION, text, 'duration')
   if (text.endsWith('P') || text.endsWith('T')) bad('duration', text)
   const factor = sign === '-' ? -1 : 1
   const n = (part = '0') => {
@@ -238,16 +250,23 @@ export function parseIsoDuration(text: string): DurationRecord {
  * end. It does not parse the parts; the caller picks the parser for each one.
  */
 export function splitIsoInterval(text: string): IntervalParts {
-  const parts = is.string(text) ? text.split('/') : []
-  if (parts.length !== 2) bad('interval', text)
-  const result: { start?: string; end?: string; duration?: string } = {}
-  const [first = '', second = ''] = parts
-  const isDuration = (part: string) => /^[+-]?P/.test(part)
-  if (isDuration(first) && isDuration(second)) bad('interval', text)
-  if (first !== '' && first !== '..') result[isDuration(first) ? 'duration' : 'start'] = first
-  if (second !== '' && second !== '..') result[isDuration(second) ? 'duration' : 'end'] = second
-  if (Object.keys(result).length === 0) bad('interval', text)
+  const [first = '', second = '', ...more] = is.string(text)
+    ? text.split('/')
+    : bad('interval', text)
+  const start = intervalPart(first, 'start')
+  const end = intervalPart(second, 'end')
+  const result: IntervalParts = { ...start, ...end }
+  // Two durations make one key, and two open ends make none.
+  const both = 'duration' in start && 'duration' in end
+  if (more.length > 0 || !text.includes('/') || both || Object.keys(result).length === 0) {
+    bad('interval', text)
+  }
   return Object.freeze(result)
+}
+
+function intervalPart(part: string, name: 'start' | 'end'): IntervalParts {
+  if (part === '' || part === '..') return {}
+  return /^[+-]?P/.test(part) ? { duration: part } : { [name]: part }
 }
 
 /**

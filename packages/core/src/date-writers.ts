@@ -1,17 +1,16 @@
-import { parseIsoDuration, splitIsoInterval, type DurationRecord, type EpochUnit } from './dates.js'
+import {
+  NANOS,
+  parseIsoDuration,
+  splitIsoInterval,
+  type DurationRecord,
+  type EpochUnit,
+} from './dates.js'
 
 // The wire writers of the date adapter packages. Each family uses them, so the four families
 // write the same wire forms.
 
 /** The duration units that a wire duration can hold. Absent units are zero. */
 export type DurationFields = Partial<Omit<DurationRecord, 'sign'>>
-
-const NANOS: Readonly<Record<EpochUnit, bigint>> = {
-  s: 1_000_000_000n,
-  ms: 1_000_000n,
-  us: 1000n,
-  ns: 1n,
-}
 
 /** Writes an epoch in a unit: a number when it is a safe integer, else a decimal string. */
 export function formatEpoch(epochNanoseconds: bigint, unit: EpochUnit = 'ms'): number | string {
@@ -39,11 +38,30 @@ export function formatOffset(minutes: number): string {
 
 /** Writes an ISO 8601 duration. A negative duration is `-P1D`. Zero is `PT0S`. */
 export function formatDuration(fields: DurationFields): string {
+  const negative = isNegative(fields)
+  const f = (n: number | undefined) => Math.abs(n ?? 0)
+  const part = (n: number, unit: string) => (n === 0 ? '' : `${n}${unit}`)
+  const date =
+    part(f(fields.years), 'Y') +
+    part(f(fields.months), 'M') +
+    part(f(fields.weeks), 'W') +
+    part(f(fields.days), 'D')
+  const time = part(f(fields.hours), 'H') + part(f(fields.minutes), 'M') + formatSeconds(fields)
+  if (date === '' && time === '') return 'PT0S'
+  return `${negative ? '-' : ''}P${date}${time === '' ? '' : `T${time}`}`
+}
+
+function isNegative(fields: DurationFields): boolean {
   const values = Object.values(fields).filter(Number.isFinite)
   const negative = values.some(n => n < 0)
   if (negative && values.some(n => n > 0)) {
     throw new RangeError('a duration with mixed signs has no ISO 8601 form')
   }
+  return negative
+}
+
+// The seconds and the smaller units as `7.5S`, or nothing for zero.
+function formatSeconds(fields: DurationFields): string {
   const f = (n: number | undefined) => Math.abs(n ?? 0)
   // Whole seconds, and the rest in whole nanoseconds: no exponent and no float noise.
   const whole = Math.floor(f(fields.seconds))
@@ -55,16 +73,7 @@ export function formatDuration(fields: DurationFields): string {
   )
   const seconds = whole + Math.floor(nanos / 1e9)
   const subsecond = nanos % 1e9
-  const part = (n: number, unit: string) => (n === 0 ? '' : `${n}${unit}`)
-  const date =
-    part(f(fields.years), 'Y') +
-    part(f(fields.months), 'M') +
-    part(f(fields.weeks), 'W') +
-    part(f(fields.days), 'D')
-  const secondsText = seconds === 0 && subsecond === 0 ? '' : `${seconds}${fraction(subsecond)}S`
-  const time = part(f(fields.hours), 'H') + part(f(fields.minutes), 'M') + secondsText
-  if (date === '' && time === '') return 'PT0S'
-  return `${negative ? '-' : ''}P${date}${time === '' ? '' : `T${time}`}`
+  return seconds === 0 && subsecond === 0 ? '' : `${seconds}${fraction(subsecond)}S`
 }
 
 /**
@@ -141,11 +150,9 @@ export function readInterval<I>(
 ): IntervalWire<I> {
   const parts: { start?: unknown; end?: unknown; duration?: unknown } =
     raw instanceof Object ? raw : splitIsoInterval(raw)
-  const text = (value: unknown) =>
-    value === undefined || value === null ? undefined : String(value)
-  const startText = text(parts.start)
-  const endText = text(parts.end)
-  const durationText = text(parts.duration)
+  const [startText, endText, durationText] = [parts.start, parts.end, parts.duration].map(value =>
+    value === undefined || value === null ? undefined : String(value),
+  )
   const duration = durationText === undefined ? undefined : readDuration(durationText)
   const start = startText === undefined ? undefined : instant(startText)
   const end = endText === undefined ? undefined : instant(endText)
