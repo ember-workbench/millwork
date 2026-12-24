@@ -165,7 +165,8 @@ function make(amount: bigint, currency: Currency, scale: number, options?: Diner
 function lookup(code: unknown, options?: DineroOptions): Currency {
   if (!isString(code)) fail('currency is not a string')
   const key = code.toUpperCase()
-  const found = options?.currencies?.[key] ?? DEFAULT_CURRENCIES[key]
+  const own = options?.currencies
+  const found = own?.[key] ?? own?.[code] ?? DEFAULT_CURRENCIES[key]
   return isCurrency(found) ? found : fail(`unknown currency: ${code}`)
 }
 

@@ -165,6 +165,13 @@ describe('dinero', () => {
     }
   })
 
+  test('the currencies option finds a code that is not in upper case', () => {
+    const currencies = { sUSD: { code: 'sUSD', base: 10, exponent: 6 } }
+    const raw = { amount: 5, currency: 'sUSD' }
+    expect(dinero.serialize(dinero.hydrate(raw, { currencies }))).toEqual(raw)
+    expect(dinero.hydrate({ amount: 5, currency: 'constructor' }, { currencies })).toBeUndefined()
+  })
+
   test('codecs is keyed by codec name', () => {
     expect(codecs).toEqual({ dinero })
   })
