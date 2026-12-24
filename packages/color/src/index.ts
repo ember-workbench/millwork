@@ -58,11 +58,7 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
     return CHANNELS.every(key => near(x[key] ?? 0, y[key] ?? 0)) && near(alphaOf(x), alphaOf(y))
   },
   parse(raw) {
-    if (isString(raw)) {
-      // A long string makes the culori parse slow, and no CSS color is this long.
-      if (raw.length > MAX_LENGTH) fail(`not a color: longer than ${MAX_LENGTH} chars`)
-      return parse(raw) ?? fail(`not a color: ${raw}`)
-    }
+    if (isString(raw)) return parseCss(raw)
     if (!(raw instanceof Object)) fail('not a color')
     const { r, g, b, a } = raw
     const value: Color = { mode: 'rgb', r: channel(r), g: channel(g), b: channel(b) }
@@ -78,7 +74,7 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
       case 'oklch':
         return formatCss(toOklch(value))
       default:
-        return alphaOf(toRgb(value)) < 1 ? formatHex8(value) : formatHex(value)
+        return writeHex(value)
     }
   },
 })
@@ -93,6 +89,16 @@ function isMode(mode: Color['mode']): boolean {
 
 function alphaOf(value: Color): number {
   return value.alpha ?? 1
+}
+
+function parseCss(raw: string): Color {
+  // A long string makes the culori parse slow, and no CSS color is this long.
+  if (raw.length > MAX_LENGTH) fail(`not a color: longer than ${MAX_LENGTH} chars`)
+  return parse(raw) ?? fail(`not a color: ${raw}`)
+}
+
+function writeHex(value: Color): string {
+  return alphaOf(toRgb(value)) < 1 ? formatHex8(value) : formatHex(value)
 }
 
 function near(a: number, b: number): boolean {
