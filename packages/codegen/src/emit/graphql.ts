@@ -5,7 +5,7 @@ import { camel, key } from '../names.js'
 import type { GraphqlDocument } from '../read/graphql.js'
 import { legacyDecorators, local, objectOf, type Context } from './context.js'
 import { factoryName, stateKey } from './harnessed.js'
-import { Imports, module } from './source.js'
+import { Imports, literal, module } from './source.js'
 import { wireName } from './wire.js'
 
 /**
@@ -104,7 +104,7 @@ export function emitGraphqlRequests(ctx: Context): string | undefined {
     return [
       `  /** ${op.graphql!.root}.${op.id} */`,
       `  ${key(camel(op.id))}: (${vars.length ? `variables: { ${vars.join('; ')} }` : ''}) => ({`,
-      `    url: '${url}',`,
+      `    url: ${literal(url)},`,
       `    method: 'POST' as const,`,
       `    headers: new Headers({ 'content-type': 'application/json' }),`,
       `    body: ${body},`,
@@ -180,14 +180,14 @@ export function graphqlMockBody(ctx: Context, imports: Imports): string[] {
     ? [
         '/** One handler that runs each GraphQL request against the schema, over the mock state. */',
         'export const harnesses = [',
-        `  http.post('${base}/graphql', async ({ body, state }: MockRequest<Record<string, string>, MockState>) => {`,
+        `  http.post(${literal(`${base}/graphql`)}, async ({ body, state }: MockRequest<Record<string, string>, MockState>) => {`,
         ...run.map(line => `  ${line}`),
         '  }),',
         ']',
       ]
     : [
         '/** Runs each GraphQL request against the schema, with the mock state as the root value. */',
-        `@Api({ base: '${base}' })`,
+        `@Api({ base: ${literal(base)} })`,
         'export class GraphqlApi extends ApiHarness<MockState> {',
         "  @Post('/graphql') async execute({ body, state }: MockRequest<Record<string, string>, MockState>) {",
         ...run,

@@ -22,7 +22,8 @@ function refName(type: TypeRef | undefined): string | undefined {
 }
 
 function fieldNamed(object: ObjectType | undefined, name: string): Field | undefined {
-  return object?.fields.find(f => f.name === name)
+  // A name can also give an enum or a union, which has no fields.
+  return object?.kind === 'object' ? object.fields.find(f => f.name === name) : undefined
 }
 
 /** A resource object: `type` with a constant, `id` and `attributes`. */

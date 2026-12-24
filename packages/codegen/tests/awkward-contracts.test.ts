@@ -251,6 +251,14 @@ describe('the JSON:API profile', () => {
     expect(contract.operations[0]!.response).toEqual({ kind: 'ref', name: 'State' })
   })
 
+  test('a relationship that is not an object has no relation', async () => {
+    const State = { type: 'string', enum: ['open', 'done'] }
+    const text = openapi({ OrderResource: resource({ state: ref('State') }), State }, {}, '3.1.0')
+    const contract = await readContract({ source: { path: 'a.json' } }, { read: () => text })
+    const { fields } = contract.types.get('Order') as ObjectType
+    expect(fields.map(f => f.name)).toEqual(['id', 'note'])
+  })
+
   test('the error of a bad relationship names the source, also when it has a description', async () => {
     const link = {
       type: 'object',
@@ -284,4 +292,17 @@ test('a codec from the config gives the type of a list too', async () => {
   expect(out['structures.ts']).toContain('accessor x!: ValueOf<typeof decimal>[]')
   expect(out['wire.ts']).toContain('x: RawOf<typeof decimal>[]')
   expect(out['mocks.ts']).toContain("x: () => ['1.00'],")
+})
+
+test('a quote in the base URL gives valid GraphQL requests and mocks', async () => {
+  const sdl = 'type Query { a: Int }\ntype A { x: Int }'
+  for (const decorators of ['standard', 'legacy'] as const) {
+    const out = await files(
+      sdl,
+      { baseUrl: "/it's", decorators, targets: ['harnessed', 'warp-drive'] },
+      'api.graphql',
+    )
+    expect(out['requests.ts']).toContain(String.raw`url: '/it\'s/graphql'`)
+    expect(out['mocks.ts']).toContain(String.raw`'/it\'s`)
+  }
 })
