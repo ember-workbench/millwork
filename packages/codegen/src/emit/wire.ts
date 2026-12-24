@@ -13,13 +13,13 @@ export function wireType(ctx: Context, owner: string, field: Field, imports: Imp
   if (field.relation && ctx.contract.kind === 'jsonapi') {
     return field.relation.kind === 'hasMany' ? 'string[]' : 'string'
   }
-  const inner = (type: TypeRef, top: boolean): string => {
+  const inner = (type: TypeRef): string => {
     if (type.kind === 'array') {
-      const of = inner(type.of, false)
+      const of = inner(type.of)
       return `${of.includes('|') ? `(${of})` : of}[]`
     }
     if (type.kind === 'scalar') {
-      const codec = top ? fieldCodec(ctx, owner, field) : type.codec
+      const codec = fieldCodec(ctx, owner, field) ?? type.codec
       if (codec) return codecType(ctx, codec, imports, 'RawOf')
       return type.json === 'integer' ? 'number' : type.json
     }
@@ -28,7 +28,7 @@ export function wireType(ctx: Context, owner: string, field: Field, imports: Imp
     if (target?.kind === 'union') return Object.values(target.members).map(wireName).join(' | ')
     return wireName(type.name)
   }
-  const base = inner(field.type, true)
+  const base = inner(field.type)
   return field.nullable ? `${base} | null` : base
 }
 

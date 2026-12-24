@@ -274,3 +274,14 @@ test('a format that is not known gives no codec, also when it is a name of each 
   const [field] = (contract.types.get('Order') as ObjectType).fields
   expect(field!.type).toEqual({ kind: 'scalar', json: 'string' })
 })
+
+test('a codec from the config gives the type of a list too', async () => {
+  const x = { type: 'array', minItems: 1, items: { type: 'string', format: 'date' } }
+  const out = await files(openapi({ A: { type: 'object', required: ['x'], properties: { x } } }), {
+    codecs: { 'A.x': 'decimal' },
+  })
+  expect(out['structures.ts']).toContain('@field(arrayOf(decimal)')
+  expect(out['structures.ts']).toContain('accessor x!: ValueOf<typeof decimal>[]')
+  expect(out['wire.ts']).toContain('x: RawOf<typeof decimal>[]')
+  expect(out['mocks.ts']).toContain("x: () => ['1.00'],")
+})

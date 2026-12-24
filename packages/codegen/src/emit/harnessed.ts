@@ -89,7 +89,7 @@ function typeDefault(
     return `() => [${item.startsWith('() => ') ? item.slice('() => '.length) : item}]`
   }
   if (type.kind === 'scalar') {
-    const codec = type === field.type ? fieldCodec(ctx, owner.name, field) : type.codec
+    const codec = fieldCodec(ctx, owner.name, field) ?? type.codec
     if (codec?.name === 'money') {
       return codec.options?.['wire'] === 'minor'
         ? "{ amount: 100, currency: 'USD' }"

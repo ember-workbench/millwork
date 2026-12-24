@@ -154,9 +154,9 @@ export function valueType(
     if (file !== here) imports.type(local(file), name)
     return name
   }
-  const inner = (type: TypeRef, top: boolean): string => {
+  const inner = (type: TypeRef): string => {
     if (type.kind === 'array') {
-      const of = inner(type.of, false)
+      const of = inner(type.of)
       const target = type.of.kind === 'ref' ? objectOf(ctx, type.of.name) : undefined
       if (target && target.classified !== 'entity') {
         imports.type('@millwork-ts/core', 'ShapeArray')
@@ -165,7 +165,7 @@ export function valueType(
       return `${of.includes('|') ? `(${of})` : of}[]`
     }
     if (type.kind === 'scalar') {
-      const codec = top ? fieldCodec(ctx, owner, field) : type.codec
+      const codec = fieldCodec(ctx, owner, field) ?? type.codec
       if (codec) return codecType(ctx, codec, imports, 'ValueOf')
       return type.json === 'integer' ? 'number' : type.json
     }
@@ -173,6 +173,6 @@ export function valueType(
     if (target?.kind === 'union') return Object.values(target.members).map(use).join(' | ')
     return use(type.name)
   }
-  const base = inner(field.type, true)
+  const base = inner(field.type)
   return field.optional || field.nullable ? `${base} | undefined` : base
 }
