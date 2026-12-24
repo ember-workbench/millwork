@@ -16,6 +16,20 @@ function paramName(name: string): string {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : camel(name)
 }
 
+const PATH_PARAMETER = /\{([^}]+)\}/g
+
+/** The group of an operation: its first tag, else the first part of its path. */
+function groupOf(path: string, op: Schema): string {
+  const tags = op['tags']
+  return is.array(tags) && is.string(tags[0]) ? tags[0] : (path.split('/')[1] ?? 'api')
+}
+
+/** The first 2xx response of an operation, with its status. */
+function successOf(op: Schema): [string, unknown] {
+  const responses = (op['responses'] as Schema | undefined) ?? {}
+  return Object.entries(responses).find(([code]) => /^2\d\d$/.test(code)) ?? ['200', {}]
+}
+
 /** The state of one read. */
 export class OpenApiReader extends SchemaWalker {
   readonly operations: Operation[] = []
@@ -54,42 +68,31 @@ export class OpenApiReader extends SchemaWalker {
     for (const [path, item] of Object.entries(paths)) {
       for (const method of METHODS) {
         const op = item[method] as Schema | undefined
-        if (!is.plainObject(op)) continue
-        const pointer = `/paths/${path.replaceAll('~', '~0').replaceAll('/', '~1')}/${method}`
-        const id = is.string(op['operationId']) ? op['operationId'] : `${method}${pascal(path)}`
-        const tags = op['tags']
-        const group = is.array(tags) && is.string(tags[0]) ? tags[0] : (path.split('/')[1] ?? 'api')
-        const at = this.source(pointer)
-        const params = [...path.matchAll(/\{([^}]+)\}/g)].map(match => paramName(match[1]!))
-        const body = this.jsonContent(this.target(op['requestBody'], at)?.['content'])
-        const responses = (op['responses'] as Record<string, Schema> | undefined) ?? {}
-        const [status, response] = Object.entries(responses).find(([code]) =>
-          /^2\d\d$/.test(code),
-        ) ?? ['200', {}]
-        const responseSchema = this.jsonContent(this.target(response, at)?.['content'])
-        this.operations.push({
-          id,
-          method: method.toUpperCase() as Operation['method'],
-          path: path.replace(/\{([^}]+)\}/g, (_, name: string) => `:${paramName(name)}`),
-          group,
-          params,
-          status: Number(status),
-          ...(body
-            ? { requestBody: this.typeOf(body, pascal(id), 'body', child(at, '/requestBody')) }
-            : {}),
-          ...(responseSchema
-            ? {
-                response: this.typeOf(
-                  responseSchema,
-                  pascal(id),
-                  'response',
-                  child(at, `/responses/${status}`),
-                ),
-              }
-            : {}),
-          source: at,
-        })
+        if (is.plainObject(op)) this.operations.push(this.readOperation(path, method, op))
       }
+    }
+  }
+
+  readOperation(path: string, method: (typeof METHODS)[number], op: Schema): Operation {
+    const at = this.source(`/paths/${path.replaceAll('~', '~0').replaceAll('/', '~1')}/${method}`)
+    const id = is.string(op['operationId']) ? op['operationId'] : `${method}${pascal(path)}`
+    const body = this.jsonContent(this.target(op['requestBody'], at)?.['content'])
+    const [status, response] = successOf(op)
+    const responseSchema = this.jsonContent(this.target(response, at)?.['content'])
+    const typeOf = (schema: Schema, name: string, part: string) =>
+      this.typeOf(schema, pascal(id), name, child(at, part))
+    return {
+      id,
+      method: method.toUpperCase() as Operation['method'],
+      path: path.replace(PATH_PARAMETER, (_, name: string) => `:${paramName(name)}`),
+      group: groupOf(path, op),
+      params: [...path.matchAll(PATH_PARAMETER)].map(match => paramName(match[1]!)),
+      status: Number(status),
+      ...(body ? { requestBody: typeOf(body, 'body', '/requestBody') } : {}),
+      ...(responseSchema
+        ? { response: typeOf(responseSchema, 'response', `/responses/${status}`) }
+        : {}),
+      source: at,
     }
   }
 }

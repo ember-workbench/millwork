@@ -2,7 +2,7 @@
 // shared schema walker. It loads the file graph before the walk. A JSON Schema has no operations.
 import is from '@sindresorhus/is'
 
-import { ContractError, type Contract } from '../ir.js'
+import { ContractError, type Contract, type Source } from '../ir.js'
 import { pascal } from '../names.js'
 import { FileGraph, graphResolver, type ReadFile } from './file-graph.js'
 import { SchemaWalker, type Schema } from './schema.js'
@@ -72,6 +72,24 @@ export function loadJsonSchemaGraph(
   return FileGraph.load(text, options.path ?? file, options.read)
 }
 
+/** Reads the root schema as a named type. It cannot have the name of a definition. */
+function readRoot(walker: SchemaWalker, document: Schema, prefix: string, at: Source): void {
+  const name = rootName(document, at.file)
+  if (walker.types.has(name)) {
+    throw new ContractError(
+      `the root schema and ${prefix}${name} have the same name ${name}; give the root schema an "x-millwork-name"`,
+      at,
+    )
+  }
+  walker.readNamed(name, document, at)
+  if (!walker.types.has(name) && (is.array(document['oneOf']) || is.array(document['anyOf']))) {
+    throw new ContractError(
+      `${name}: a oneOf or anyOf needs a discriminator; or mark it "x-millwork: codec:<name>"`,
+      at,
+    )
+  }
+}
+
 /**
  * Reads a JSON Schema document and each file that a relative `$ref` names. The result is not
  * classified yet.
@@ -98,22 +116,7 @@ export async function readJsonSchema(
   for (const message of graph.warnings()) options.warn?.(message)
   walker.readDefinitions()
   const name = rootName(document, file)
-  if (hasRootType(document)) {
-    const at = { file, pointer: '' }
-    if (walker.types.has(name)) {
-      throw new ContractError(
-        `the root schema and ${prefix}${name} have the same name ${name}; give the root schema an "x-millwork-name"`,
-        at,
-      )
-    }
-    walker.readNamed(name, document, at)
-    if (!walker.types.has(name) && (is.array(document['oneOf']) || is.array(document['anyOf']))) {
-      throw new ContractError(
-        `${name}: a oneOf or anyOf needs a discriminator; or mark it "x-millwork: codec:<name>"`,
-        at,
-      )
-    }
-  }
+  if (hasRootType(document)) readRoot(walker, document, prefix, { file, pointer: '' })
   return {
     kind: 'json-schema',
     title: is.string(document['title']) ? document['title'] : name,
