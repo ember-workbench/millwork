@@ -1083,8 +1083,7 @@ export class ShapeArray<T> extends Array<T> implements Tracked {
   /** Moves the member at one index to another index. */
   move(from: number, to: number): void {
     this.#edit(list => {
-      const [item] = list.splice(from, 1)
-      list.splice(to, 0, item)
+      list.splice(to, 0, ...list.splice(from, 1))
     })
   }
 
