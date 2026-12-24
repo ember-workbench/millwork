@@ -59,13 +59,81 @@ function fromPattern(pattern: string): string | undefined {
   return out
 }
 
-/** A sample string for a field: from its pattern, else its name fitted to the length rules. */
-export function sampleString(name: string, rules: Rules): string | undefined {
-  if (rules.pattern !== undefined) return fromPattern(rules.pattern)
-  let out = name
-  if (rules.minLength !== undefined && out.length < rules.minLength) {
-    out = out.padEnd(rules.minLength, 'x')
+/** The field name, made longer or shorter for the length rules. */
+function fromName(name: string, { minLength = 0, maxLength }: Rules): string {
+  return name.padEnd(minLength, 'x').slice(0, maxLength)
+}
+
+/** `true` when a string matches the pattern and the length rules. */
+function fits(sample: string, pattern: RegExp, { minLength = 0, maxLength }: Rules): boolean {
+  if (sample.length < minLength || sample.length > (maxLength ?? Infinity)) return false
+  return pattern.test(sample)
+}
+
+/** The pattern as a regular expression, or `undefined` when it is not valid. */
+function regexOf(pattern: string): RegExp | undefined {
+  try {
+    return new RegExp(pattern)
+  } catch {
+    return undefined
   }
-  if (rules.maxLength !== undefined) out = out.slice(0, rules.maxLength)
-  return out
+}
+
+/**
+ * A sample string for a field: from its pattern, else its name fitted to the length rules. It
+ * gives `undefined` when no sample matches the pattern.
+ */
+export function sampleString(name: string, rules: Rules): string | undefined {
+  const named = fromName(name, rules)
+  if (rules.pattern === undefined) return named
+  const pattern = regexOf(rules.pattern)
+  return [fromPattern(rules.pattern), named].find(
+    sample => sample !== undefined && pattern !== undefined && fits(sample, pattern, rules),
+  )
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
+
+/** `true` when a number obeys each limit. */
+function inRange(value: number, rules: Rules): boolean {
+  return (
+    value >= (rules.minimum ?? -Infinity) &&
+    value <= (rules.maximum ?? Infinity) &&
+    value > (rules.exclusiveMinimum ?? -Infinity) &&
+    value < (rules.exclusiveMaximum ?? Infinity)
+  )
+}
+
+/** The first number that a field can have, before the check of all its rules. */
+function firstNumber(rules: Rules): number {
+  const step = rules.multipleOf ?? 1
+  if (rules.minimum !== undefined) return rules.minimum
+  if (rules.exclusiveMinimum !== undefined) return rules.exclusiveMinimum + step
+  if (rules.maximum !== undefined && rules.maximum < 1) return rules.maximum
+  if (rules.exclusiveMaximum !== undefined && rules.exclusiveMaximum <= 1) {
+    return rules.exclusiveMaximum - step
+  }
+  return 1
+}
+
+/**
+ * A number that the rules of a field accept. When nothing here fits, it gives the first number,
+ * and the check of the mocks shows the problem.
+ */
+export function sampleNumber(rules: Rules, integer: boolean): number {
+  const first = firstNumber(rules)
+  const step = rules.multipleOf ?? (integer ? 1 : undefined)
+  const low = rules.minimum ?? rules.exclusiveMinimum ?? first
+  const high = rules.maximum ?? rules.exclusiveMaximum ?? first
+  const onStep = (value: number) =>
+    step === undefined || near(value / step, Math.round(value / step))
+  // A multiple of the step, with no float noise: 3 * 0.1 is 0.3.
+  const multiple = (count: number) => Number((count * (step ?? 1)).toPrecision(12))
+  const candidates = [
+    first,
+    ...(step === undefined ? [(low + high) / 2] : []),
+    multiple(Math.ceil(first / (step ?? 1))),
+    multiple(Math.floor(first / (step ?? 1))),
+  ]
+  return candidates.find(value => inRange(value, rules) && onStep(value)) ?? first
 }

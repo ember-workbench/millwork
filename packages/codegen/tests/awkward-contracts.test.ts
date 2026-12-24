@@ -193,3 +193,36 @@ test('a response and a request body can be a $ref', async () => {
     status: 201,
   })
 })
+
+describe('sample values obey the rules of the field', () => {
+  test.each([
+    ['^a+?b$', undefined],
+    ['^[a\\]b]$', undefined],
+    ['^x{2}{3}$', undefined],
+    ['^[a-z]*$', 'name'],
+  ])('pattern %s gives %s', (pattern, sample) => {
+    expect(sampleString('name', { pattern, minLength: 1 })).toBe(sample)
+  })
+
+  test('a pattern sample that breaks a length rule is not used', () => {
+    expect(sampleString('name', { pattern: '^a$', minLength: 2 })).toBeUndefined()
+    expect(sampleString('name', { pattern: '^[0-9]{5}$', maxLength: 5 })).toBe('00000')
+  })
+
+  test.each([
+    [{ type: 'integer', multipleOf: 5 }, 5],
+    [{ type: 'integer', minimum: 3, multipleOf: 5 }, 5],
+    [{ type: 'integer', exclusiveMinimum: 3, multipleOf: 5 }, 10],
+    [{ type: 'integer', minimum: 0.5 }, 1],
+    [{ type: 'integer', maximum: 0, multipleOf: 5 }, 0],
+    [{ type: 'number', exclusiveMinimum: 0, maximum: 0.5 }, 0.25],
+    [{ type: 'number', multipleOf: 0.01 }, 1],
+    [{ type: 'number', minimum: 0.3, multipleOf: 0.1 }, 0.3],
+    [{ type: 'number', exclusiveMaximum: 1 }, 0],
+    [{ type: 'number', maximum: -2 }, -2],
+  ])('the number of %j is %d', async (n, sample) => {
+    const Order = { type: 'object', required: ['n'], properties: { n } }
+    const out = await files(openapi({ Order }, {}, '3.1.0'), { targets: ['harnessed'] })
+    expect(out['mocks.ts']).toContain(`  n: ${sample},`)
+  })
+})

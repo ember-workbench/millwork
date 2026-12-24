@@ -11,7 +11,7 @@ import {
   resourceType,
   type Context,
 } from './context.js'
-import { sampleString } from '../sample.js'
+import { sampleNumber, sampleString } from '../sample.js'
 import { graphqlMockBody } from './graphql.js'
 import { comment, Imports, literal, module } from './source.js'
 import { wireName } from './wire.js'
@@ -35,18 +35,6 @@ const CODEC_DEFAULTS: Readonly<Record<string, string>> = {
   'time-zone': "'UTC'",
   latlng: '{ lat: 0, lng: 0 }',
   percent: '0',
-}
-
-/** A number that the rules of a field accept. */
-function sampleNumber(field: Field): number {
-  const rules = field.rules ?? {}
-  if (rules.minimum !== undefined) return rules.minimum
-  if (rules.exclusiveMinimum !== undefined) return rules.exclusiveMinimum + (rules.multipleOf ?? 1)
-  if (rules.maximum !== undefined && rules.maximum < 1) return rules.maximum
-  if (rules.exclusiveMaximum !== undefined && rules.exclusiveMaximum <= 1) {
-    return rules.exclusiveMaximum - (rules.multipleOf ?? 1)
-  }
-  return 1
 }
 
 export function factoryName(name: string): string {
@@ -112,7 +100,9 @@ function typeDefault(
       if (known.startsWith('seq(')) imports.value('@harnessed-ts/mock', 'seq')
       return known
     }
-    if (type.json === 'integer' || type.json === 'number') return String(sampleNumber(field))
+    if (type.json === 'integer' || type.json === 'number') {
+      return String(sampleNumber(field.rules ?? {}, type.json === 'integer'))
+    }
     if (type.json === 'boolean') return 'false'
     if (type.json === 'string') {
       const sample = sampleString(field.name, field.rules ?? {})
