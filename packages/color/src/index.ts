@@ -54,7 +54,7 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
   equals(a, b) {
     const x = toRgb(a)
     const y = toRgb(b)
-    // culori leaves out a channel that is `none`. The written forms have 0 there.
+    // culori leaves out a channel that is `none`. The hex form has 0 there.
     return CHANNELS.every(key => near(x[key] ?? 0, y[key] ?? 0)) && near(alphaOf(x), alphaOf(y))
   },
   parse(raw) {
