@@ -24,6 +24,7 @@ npx @millwork-ts/cli add quantity
 
 - The codec reads both raw forms, whatever the `wire` option is.
 - A string must start with a number. `"kg"` and `""` are bad input.
+- A unit cannot have its own number. `{ "value": 2, "unit": "3 kg" }` is bad input.
 - The codec writes the unit of the value. It does not convert the value to a different unit.
 - js-quantities writes some units in its own case. For example, `mg/dL` is written as `mg/dl`.
   If your server uses case-sensitive UCUM codes, do a check of your units.
