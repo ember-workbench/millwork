@@ -212,7 +212,11 @@ export function parseIsoDuration(text: string): DurationRecord {
   const [, sign, y, mo, w, d, h, mi, s, fraction = ''] = match
   if (text.endsWith('P') || text.endsWith('T')) bad('duration', text)
   const factor = sign === '-' ? -1 : 1
-  const n = (part: string | undefined) => factor * Number(part ?? 0) || 0
+  const n = (part = '0') => {
+    const value = Number(part)
+    // A larger number loses digits, or is `Infinity`.
+    return Number.isSafeInteger(value) ? factor * value || 0 : bad('duration', text)
+  }
   const nanos = fraction.padEnd(9, '0')
   return Object.freeze({
     sign: factor,

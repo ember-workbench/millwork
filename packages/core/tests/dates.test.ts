@@ -137,3 +137,11 @@ test('parseRfc9557 keeps an annotation with the name __proto__', () => {
   const { annotations } = parseRfc9557('2020-01-01T00:00Z[UTC][__proto__=x]')
   expect(Object.entries(annotations)).toEqual([['__proto__', 'x']])
 })
+
+test('parseIsoDuration rejects a unit that is too large for an exact number', () => {
+  expect(parseIsoDuration(`P${Number.MAX_SAFE_INTEGER}D`).days).toBe(Number.MAX_SAFE_INTEGER)
+  for (const digits of ['9007199254740993', '9'.repeat(400)]) {
+    expect(() => parseIsoDuration(`P${digits}D`)).toThrow(RangeError)
+    expect(() => parseIsoDuration(`-PT${digits}S`)).toThrow(RangeError)
+  }
+})
