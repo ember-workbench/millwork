@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { EUR, MGA, USD, dinero as makeDinero, toSnapshot, type Dinero } from 'dinero.js'
 import { dinero as makeBigDinero, USD as BIG_USD } from 'dinero.js/bigint'
 
-import { codecs, dinero, type AnyDinero } from '../src/index.js'
+import { codecs, dinero, type AnyDinero, type DineroRaw } from '../src/index.js'
 import { conformance } from '../../core/tests/conformance.js'
 
 const BTC = { code: 'BTC', base: 10, exponent: 8 }
@@ -153,6 +153,16 @@ describe('dinero', () => {
     const ariary = makeDinero({ amount: 6, currency: MGA })
     expect(dinero.equals(ariary, makeDinero({ amount: 30, currency: MGA, scale: 2 }))).toBe(true)
     expect(dinero.equals(ariary, makeDinero({ amount: 60, currency: MGA, scale: 2 }))).toBe(false)
+  })
+
+  test('a scale larger than 1000 is bad input', () => {
+    for (const wire of ['minor-scaled', 'snapshot'] as const) {
+      const currency = wire === 'snapshot' ? { code: 'USD', base: 10, exponent: 2 } : 'USD'
+      const raw = (scale: number) => ({ amount: 1, currency, scale }) as DineroRaw
+      expect(dinero.hydrate(raw(1000), { wire })).toBeDefined()
+      expect(dinero.hydrate(raw(1001), { wire })).toBeUndefined()
+      expect(dinero.hydrate(raw(1e9), { wire })).toBeUndefined()
+    }
   })
 
   test('codecs is keyed by codec name', () => {

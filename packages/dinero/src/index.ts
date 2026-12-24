@@ -184,6 +184,9 @@ function isCurrency(input: unknown): input is Currency {
   )
 }
 
+// The largest scale on the wire. A larger one makes `equals` and `serialize` build huge numbers.
+const MAX_SCALE = 1000
+
 const INTEGER = /^-?\d+$/
 const DECIMAL = /^-?\d+(\.\d+)?$/
 
@@ -202,7 +205,7 @@ function decimal(input: unknown): { coefficient: bigint; scale: number } {
 }
 
 function count(input: unknown): number {
-  return Number.isSafeInteger(input) && (input as number) >= 0
+  return Number.isSafeInteger(input) && (input as number) >= 0 && (input as number) <= MAX_SCALE
     ? (input as number)
     : fail(`not a scale: ${String(input)}`)
 }
