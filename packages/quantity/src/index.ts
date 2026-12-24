@@ -26,16 +26,20 @@ const LEADING_NUMBER = /^\s*[-+]?(?:\d|\.\d)/
 // A long string makes the js-quantities parse slow, and no real quantity is this long.
 const MAX_LENGTH = 256
 
-function parse(raw: QuantityRaw): Qty {
-  const text = String(raw) === raw ? raw : (raw as Partial<QuantityObject>).unit
+function checkLength(text: unknown): void {
   if (String(text) === text && text.length > MAX_LENGTH) {
     throw new TypeError(`quantity: longer than ${MAX_LENGTH} chars`)
   }
-  if (String(raw) === raw) {
-    if (!LEADING_NUMBER.test(raw)) throw new TypeError(`quantity: no number in ${raw}`)
-    return Qty(raw)
-  }
-  const { value, unit } = raw as Partial<QuantityObject>
+}
+
+function parseText(raw: string): Qty {
+  checkLength(raw)
+  if (!LEADING_NUMBER.test(raw)) throw new TypeError(`quantity: no number in ${raw}`)
+  return Qty(raw)
+}
+
+function parseObject({ value, unit }: Partial<QuantityObject>): Qty {
+  checkLength(unit)
   if (!Number.isFinite(value) || String(unit) !== unit) {
     throw new TypeError('quantity: need { value: number, unit: string }')
   }
@@ -45,6 +49,9 @@ function parse(raw: QuantityRaw): Qty {
   }
   return Qty(value as number, unit)
 }
+
+const parse = (raw: QuantityRaw): Qty =>
+  String(raw) === raw ? parseText(raw) : parseObject(raw as QuantityObject)
 
 // `units()` and `isBase()` fill a cache on the first call. Fill them before the freeze.
 function freeze(value: Qty): Qty {
