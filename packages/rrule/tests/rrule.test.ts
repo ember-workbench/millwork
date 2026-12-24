@@ -55,6 +55,7 @@ conformance(rrule, {
     'FREQ=WEEKLY;BYDAY=XX',
     'FREQ=DAILY;COUNT=abc',
     'FREQ=DAILY;BYHOUR=zz',
+    'FREQ=DAILY;BYEASTER=abc',
     'RRULE:',
     5,
   ],

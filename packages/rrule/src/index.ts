@@ -27,6 +27,7 @@ const NUMERIC = [
   'bymonthday',
   'byyearday',
   'byweekno',
+  'byeaster',
   'byhour',
   'byminute',
   'bysecond',
