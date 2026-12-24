@@ -70,3 +70,17 @@ test('quotes, line breaks and comment ends in the contract give valid source', a
   expect(out['mocks.ts']).toContain(String.raw`'cat\'s'`)
   expect(out['structures.ts']).toContain(String.raw`'it\'s'`)
 })
+
+test('two enum values with one member name stop the run, and x-enum-varnames gives the names', async () => {
+  const vote = { type: 'string', enum: ['+1', '-1'] }
+  await expect(files(openapi({ Vote: vote }))).rejects.toThrow(
+    'the values "+1" and "-1" of the enum Vote give the same member name N1',
+  )
+  const named = { ...vote, 'x-enum-varnames': ['Up', 'Down'] }
+  expect((await files(openapi({ Vote: named })))['enums.ts']).toContain(
+    "static Down = Vote.of('-1')",
+  )
+  await expect(
+    files('type Query { a: A }\nenum A { FOO_BAR foo_bar }', {}, 'api.graphql'),
+  ).rejects.toThrow('the values "FOO_BAR" and "foo_bar" of the enum A')
+})

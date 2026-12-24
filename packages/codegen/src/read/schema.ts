@@ -6,6 +6,7 @@ import { parse } from 'yaml'
 import { codecForFormat, moneyPattern } from '../codecs.js'
 import {
   ContractError,
+  enumMembers,
   type EnumType,
   type Field,
   type NamedType,
@@ -283,10 +284,14 @@ export class SchemaWalker {
     const type: EnumType = {
       kind: 'enum',
       name,
-      members: values.map((value, i) => ({
-        name: is.array(names) && is.string(names[i]) ? pascal(names[i]) : pascal(value),
-        value,
-      })),
+      members: enumMembers(
+        name,
+        values.map((value, i) => ({
+          name: is.array(names) && is.string(names[i]) ? pascal(names[i]) : pascal(value),
+          value,
+        })),
+        at,
+      ),
       source: at,
       ...(is.string(schema['description']) ? { description: schema['description'] } : {}),
     }

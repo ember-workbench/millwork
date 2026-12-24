@@ -23,6 +23,7 @@ import {
 import { codecRef, type Config } from '../config.js'
 import {
   ContractError,
+  enumMembers,
   type Contract,
   type Field,
   type NamedType,
@@ -118,9 +119,11 @@ class GraphqlReader {
         this.types.set(type.name, {
           kind: 'enum',
           name: type.name,
-          members: type
-            .getValues()
-            .map(v => ({ name: pascal(v.name.toLowerCase()), value: v.name })),
+          members: enumMembers(
+            type.name,
+            type.getValues().map(v => ({ name: pascal(v.name.toLowerCase()), value: v.name })),
+            this.source(pointer),
+          ),
           source: this.source(pointer),
           ...(type.description ? { description: type.description } : {}),
         })
