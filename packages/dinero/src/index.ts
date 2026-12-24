@@ -52,37 +52,17 @@ export const dinero = defineCodec<DineroRaw, AnyDinero, DineroOptions | undefine
     const left = snapshot(a)
     const right = snapshot(b)
     if (left.currency.code !== right.currency.code) return false
-    // dinero `equal` normalizes the scale. It needs one amount type in both objects.
-    if (a.calculator === b.calculator) return equal(a as Dinero<number>, b as Dinero<number>)
-    const scale = Math.max(left.scale, right.scale)
-    return rescale(left.amount, left.scale, scale) === rescale(right.amount, right.scale, scale)
+    if (a.calculator !== b.calculator) return sameAmount(left, right)
+    // dinero `equal` knows each base, but it throws when an amount at the common scale is too
+    // large for a number. So a base 10 currency does not use it.
+    if (left.currency.base !== 10 || right.currency.base !== 10) {
+      return equal(a as Dinero<number>, b as Dinero<number>)
+    }
+    return left.currency.exponent === right.currency.exponent && sameAmount(left, right)
   },
   parse(raw, options) {
     const wire = options?.wire ?? 'minor'
-    if (wire === 'amount') {
-      const currency = lookup(options?.currency, options)
-      return make(integer(raw), currency, currency.exponent, options)
-    }
-    if (!isObject(raw) || Array.isArray(raw)) fail('not a money object')
-    const { amount, currency, scale } = raw
-    switch (wire) {
-      case 'minor': {
-        const found = lookup(currency, options)
-        return make(integer(amount), found, found.exponent, options)
-      }
-      case 'decimal': {
-        const found = lookup(currency, options)
-        const parsed = decimal(amount)
-        const target = Math.max(parsed.scale, found.exponent)
-        return make(rescale(parsed.coefficient, parsed.scale, target), found, target, options)
-      }
-      case 'snapshot':
-        return make(integer(amount), snapshotCurrency(currency), count(scale), options)
-      case 'minor-scaled':
-        return make(integer(amount), lookup(currency, options), count(scale), options)
-      default:
-        return fail(`unknown wire: ${String(wire)}`)
-    }
+    return wire === 'amount' ? parseBare(raw, options) : parseObject(raw, wire, options)
   },
   format(value, options) {
     const wire = options?.wire ?? 'minor'
@@ -109,6 +89,43 @@ export const dinero = defineCodec<DineroRaw, AnyDinero, DineroOptions | undefine
 /** Each codec in this package, keyed by its name. */
 export const codecs = Object.freeze({ dinero })
 
+function parseBare(raw: DineroRaw, options?: DineroOptions): AnyDinero {
+  const currency = lookup(options?.currency, options)
+  return make(integer(raw), currency, currency.exponent, options)
+}
+
+function parseObject(
+  raw: DineroRaw,
+  wire: Exclude<MoneyWire, 'amount'>,
+  options?: DineroOptions,
+): AnyDinero {
+  const { amount, currency, scale } = moneyObject(raw)
+  switch (wire) {
+    case 'minor': {
+      const found = lookup(currency, options)
+      return make(integer(amount), found, found.exponent, options)
+    }
+    case 'decimal':
+      return parseDecimal(amount, lookup(currency, options), options)
+    case 'snapshot':
+      return make(integer(amount), snapshotCurrency(currency), count(scale), options)
+    case 'minor-scaled':
+      return make(integer(amount), lookup(currency, options), count(scale), options)
+    default:
+      return fail(`unknown wire: ${String(wire)}`)
+  }
+}
+
+function moneyObject(raw: DineroRaw): Record<string, unknown> {
+  return !isObject(raw) || Array.isArray(raw) ? fail('not a money object') : raw
+}
+
+function parseDecimal(amount: unknown, currency: Currency, options?: DineroOptions): AnyDinero {
+  const parsed = decimal(amount)
+  const target = Math.max(parsed.scale, currency.exponent)
+  return make(rescale(parsed.coefficient, parsed.scale, target), currency, target, options)
+}
+
 interface Snapshot {
   amount: bigint
   currency: Currency
@@ -131,6 +148,12 @@ function snapshot(value: AnyDinero): Snapshot {
     },
     scale: Number(scale),
   }
+}
+
+// Compares two base 10 amounts at the larger scale, with no loss.
+function sameAmount(left: Snapshot, right: Snapshot): boolean {
+  const scale = Math.max(left.scale, right.scale)
+  return rescale(left.amount, left.scale, scale) === rescale(right.amount, right.scale, scale)
 }
 
 // A shallow freeze. Core's deep freeze skips a frozen object, so it does not freeze the
@@ -156,7 +179,8 @@ function make(amount: bigint, currency: Currency, scale: number, options?: Diner
 function lookup(code: unknown, options?: DineroOptions): Currency {
   if (!isString(code)) fail('currency is not a string')
   const key = code.toUpperCase()
-  const found = options?.currencies?.[key] ?? DEFAULT_CURRENCIES[key]
+  const own = options?.currencies
+  const found = own?.[key] ?? own?.[code] ?? DEFAULT_CURRENCIES[key]
   return isCurrency(found) ? found : fail(`unknown currency: ${code}`)
 }
 
@@ -174,6 +198,9 @@ function isCurrency(input: unknown): input is Currency {
     (input.exponent as number) >= 0
   )
 }
+
+// The largest scale on the wire. A larger one makes `equals` and `serialize` build huge numbers.
+const MAX_SCALE = 1000
 
 const INTEGER = /^-?\d+$/
 const DECIMAL = /^-?\d+(\.\d+)?$/
@@ -193,7 +220,7 @@ function decimal(input: unknown): { coefficient: bigint; scale: number } {
 }
 
 function count(input: unknown): number {
-  return Number.isSafeInteger(input) && (input as number) >= 0
+  return Number.isSafeInteger(input) && (input as number) >= 0 && (input as number) <= MAX_SCALE
     ? (input as number)
     : fail(`not a scale: ${String(input)}`)
 }

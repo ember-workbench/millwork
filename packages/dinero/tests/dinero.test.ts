@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { EUR, USD, dinero as makeDinero, toSnapshot, type Dinero } from 'dinero.js'
+import { EUR, MGA, USD, dinero as makeDinero, toSnapshot, type Dinero } from 'dinero.js'
 import { dinero as makeBigDinero, USD as BIG_USD } from 'dinero.js/bigint'
 
-import { codecs, dinero, type AnyDinero } from '../src/index.js'
+import { codecs, dinero, type AnyDinero, type DineroRaw } from '../src/index.js'
 import { conformance } from '../../core/tests/conformance.js'
 
 const BTC = { code: 'BTC', base: 10, exponent: 8 }
@@ -135,6 +135,49 @@ describe('dinero', () => {
     expect(dinero.isValue({ amount: 1, currency: 'USD' })).toBe(false)
     expect(dinero.isValue(null)).toBe(false)
     expect(() => dinero.serialize({} as never)).toThrow(TypeError)
+  })
+
+  test('equals does not throw when the scales are far apart', () => {
+    const tiny = dinero.hydrate({ amount: 5e-324, currency: 'USD' }, { wire: 'decimal' })!
+    const cent = makeDinero({ amount: 1, currency: USD })
+    expect(dinero.equals(cent, tiny)).toBe(false)
+    expect(dinero.equals(tiny, cent)).toBe(false)
+    expect(dinero.equals(tiny, tiny)).toBe(true)
+  })
+
+  test('equals of one amount type compares the whole currency, and uses its base', () => {
+    const a = makeDinero({ amount: 100, currency: USD })
+    expect(
+      dinero.equals(a, makeDinero({ amount: 100, currency: { ...USD, exponent: 3 }, scale: 2 })),
+    ).toBe(false)
+    const ariary = makeDinero({ amount: 6, currency: MGA })
+    expect(dinero.equals(ariary, makeDinero({ amount: 30, currency: MGA, scale: 2 }))).toBe(true)
+    expect(dinero.equals(ariary, makeDinero({ amount: 60, currency: MGA, scale: 2 }))).toBe(false)
+  })
+
+  test('a scale larger than 1000 is bad input', () => {
+    for (const wire of ['minor-scaled', 'snapshot'] as const) {
+      const currency = wire === 'snapshot' ? { code: 'USD', base: 10, exponent: 2 } : 'USD'
+      const raw = (scale: number) => ({ amount: 1, currency, scale }) as DineroRaw
+      expect(dinero.hydrate(raw(1000), { wire })).toBeDefined()
+      expect(dinero.hydrate(raw(1001), { wire })).toBeUndefined()
+      expect(dinero.hydrate(raw(1e9), { wire })).toBeUndefined()
+    }
+  })
+
+  test('the currencies option finds a code that is not in upper case', () => {
+    const currencies = { sUSD: { code: 'sUSD', base: 10, exponent: 6 } }
+    const raw = { amount: 5, currency: 'sUSD' }
+    expect(dinero.serialize(dinero.hydrate(raw, { currencies }))).toEqual(raw)
+    expect(dinero.hydrate({ amount: 5, currency: 'constructor' }, { currencies })).toBeUndefined()
+  })
+
+  test('an unknown wire is bad input on read, after the check of the raw', () => {
+    const wire = 'other' as never
+    expect(() => dinero.parse?.({ amount: 1, currency: 'USD' }, { wire })).toThrow(
+      'unknown wire: other',
+    )
+    expect(() => dinero.parse?.(5, { wire })).toThrow('not a money object')
   })
 
   test('codecs is keyed by codec name', () => {
