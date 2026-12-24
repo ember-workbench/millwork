@@ -31,18 +31,9 @@ export const latlng = defineCodec<LatLngRaw, LatLng, LatLngOptions | undefined>(
     is.plainObject(input) && valid(input['lat'], 90) && valid(input['lng'], 180),
   equals: (a, b) => a.lat === b.lat && a.lng === b.lng,
   parse(raw, options) {
-    let pair: unknown[] = []
-    if (is.array(raw)) pair = raw
-    else if (is.string(raw)) {
-      const terms = raw.split(',').map(term => term.trim())
-      pair = terms.map(term => (/^[+-]?\d+(?:\.\d+)?$/.test(term) ? Number(term) : Number.NaN))
-    } else if (is.plainObject(raw)) {
-      const point = raw as Record<string, unknown>
-      return point['latitude'] === undefined
-        ? make(point['lat'], point['lng'])
-        : make(point['latitude'], point['longitude'])
-    }
-    if (pair.length !== 2) fail('latlng: not a pair')
+    if (is.plainObject(raw)) return parsePoint(raw)
+    const pair = is.string(raw) ? parseTerms(raw) : raw
+    if (!is.array(pair) || pair.length !== 2) fail('latlng: not a pair')
     return options?.order === 'lnglat' ? make(pair[1], pair[0]) : make(pair[0], pair[1])
   },
   format({ lat, lng }, options) {
@@ -59,6 +50,19 @@ export const latlng = defineCodec<LatLngRaw, LatLng, LatLngOptions | undefined>(
     }
   },
 })
+
+const TERM = /^[+-]?\d+(?:\.\d+)?$/
+
+function parseTerms(text: string): number[] {
+  const terms = text.split(',').map(term => term.trim())
+  return terms.map(term => (TERM.test(term) ? Number(term) : Number.NaN))
+}
+
+function parsePoint(point: Record<string, unknown>): LatLng {
+  return point['latitude'] === undefined
+    ? make(point['lat'], point['lng'])
+    : make(point['latitude'], point['longitude'])
+}
 
 function valid(input: unknown, limit: number): input is number {
   return is.number(input) && Math.abs(input) <= limit

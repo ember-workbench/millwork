@@ -20,20 +20,21 @@ const WITH_EXPONENT = /^([+-]?)(\d+)?(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/
 export function parseDecimalParts(text: string, exponent = false): DecimalParts {
   const match = (exponent ? WITH_EXPONENT : PLAIN).exec(text.trim())
   const [, sign = '', whole = '', fraction = '', power = '0'] = match ?? []
-  if (!match || (whole === '' && fraction === '')) {
-    throw new TypeError(`not a decimal: ${JSON.stringify(text)}`)
-  }
+  // Both are empty when nothing matches, too.
+  if (whole === '' && fraction === '') throw new TypeError(`not a decimal: ${JSON.stringify(text)}`)
+  const scale = fraction.length - shiftOf(power, text)
+  const coefficient = BigInt(`${sign === '-' ? '-' : ''}${whole || '0'}${fraction}`)
+  return scale < 0
+    ? { coefficient: coefficient * 10n ** BigInt(-scale), scale: 0 }
+    : { coefficient, scale }
+}
+
+function shiftOf(power: string, text: string): number {
   const shift = Number.parseInt(power, 10)
   if (Math.abs(shift) > MAX_EXPONENT) {
     throw new TypeError(`decimal exponent is larger than ${MAX_EXPONENT}: ${JSON.stringify(text)}`)
   }
-  let coefficient = BigInt(`${sign === '-' ? '-' : ''}${whole || '0'}${fraction}`)
-  let scale = fraction.length - shift
-  if (scale < 0) {
-    coefficient *= 10n ** BigInt(-scale)
-    scale = 0
-  }
-  return { coefficient, scale }
+  return shift
 }
 
 /** Reads a finite number as an exact decimal, through its shortest string form. */

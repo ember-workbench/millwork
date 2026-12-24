@@ -37,6 +37,21 @@ function toBase64(value: Uint8Array, alphabet: 'base64' | 'base64url'): string {
     : text
 }
 
+function parseHex(raw: string): Uint8Array {
+  if (!HEX.test(raw)) fail('bytes: not hex')
+  return Uint8Array.from(raw.match(/../g) ?? [], pair => Number.parseInt(pair, 16))
+}
+
+function parseBase64Url(raw: string): Uint8Array {
+  // Padding is optional; when it is there, it must fill the last group of 4.
+  const text = raw.endsWith('=') ? raw.slice(0, raw.indexOf('=')) : raw
+  const padded = text.length !== raw.length
+  if (!BASE64URL.test(raw) || text.length % 4 === 1 || (padded && raw.length % 4 !== 0)) {
+    fail('bytes: not base64url')
+  }
+  return fromBase64(text, 'base64url')
+}
+
 /**
  * The `bytes` codec: base64, base64url or hex text to a `Uint8Array`. A typed array cannot be
  * frozen, so hydrate gives a new copy each time. Do not change it; set a new value.
@@ -49,17 +64,9 @@ export const bytes = defineCodec<string, Uint8Array, BytesOptions | undefined>({
     if (!is.string(raw)) fail('bytes: not a string')
     switch (options?.encoding) {
       case 'hex':
-        if (!HEX.test(raw)) fail('bytes: not hex')
-        return Uint8Array.from(raw.match(/../g) ?? [], pair => Number.parseInt(pair, 16))
-      case 'base64url': {
-        // Padding is optional; when it is there, it must fill the last group of 4.
-        const text = raw.endsWith('=') ? raw.slice(0, raw.indexOf('=')) : raw
-        const padded = text.length !== raw.length
-        if (!BASE64URL.test(raw) || text.length % 4 === 1 || (padded && raw.length % 4 !== 0)) {
-          fail('bytes: not base64url')
-        }
-        return fromBase64(text, 'base64url')
-      }
+        return parseHex(raw)
+      case 'base64url':
+        return parseBase64Url(raw)
       default:
         if (!BASE64.test(raw) || raw.length % 4 !== 0) fail('bytes: not base64')
         return fromBase64(raw, 'base64')
