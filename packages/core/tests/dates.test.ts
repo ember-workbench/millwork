@@ -132,3 +132,8 @@ test('parseRfc9557 rejects many brackets fast (no ReDoS)', () => {
   }
   expect(parseRfc9557('2020-01-01T00:00Z[!UTC][u-ca=iso8601]').timeZone).toBe('UTC')
 })
+
+test('parseRfc9557 keeps an annotation with the name __proto__', () => {
+  const { annotations } = parseRfc9557('2020-01-01T00:00Z[UTC][__proto__=x]')
+  expect(Object.entries(annotations)).toEqual([['__proto__', 'x']])
+})
