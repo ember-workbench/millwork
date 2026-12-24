@@ -67,6 +67,8 @@ function check(value: RRule, options: RRuleOptions | undefined): RRule {
         throw new TypeError(`rrule: ${key.toUpperCase()} is not a number`)
       }
     }
+    // A negative step goes back in time, and rrule then iterates with no end.
+    if ((rule.origOptions.interval ?? 1) < 1) throw new TypeError('rrule: INTERVAL is below 1')
     if (rule.origOptions.freq === lib.RRule.SECONDLY && !options?.allowSecondly) {
       throw new TypeError('rrule: FREQ=SECONDLY needs the allowSecondly option')
     }

@@ -116,4 +116,17 @@ describe('rules that are expensive to iterate', () => {
       onInvalid(undefined)
     }
   })
+
+  test('an INTERVAL below 1 is bad input', () => {
+    const report = vi.fn()
+    onInvalid(report)
+    try {
+      expect(rrule.hydrate('RRULE:FREQ=DAILY;INTERVAL=-1')).toBeUndefined()
+      expect(rrule.hydrate('RRULE:FREQ=DAILY;INTERVAL=0')).toBeUndefined()
+      expect(report).toHaveBeenCalledTimes(2)
+      expect(rrule.hydrate('RRULE:FREQ=DAILY;INTERVAL=1')).toBeInstanceOf(RRule)
+    } finally {
+      onInvalid(undefined)
+    }
+  })
 })
