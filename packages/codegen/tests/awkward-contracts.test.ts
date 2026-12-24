@@ -265,3 +265,12 @@ describe('the JSON:API profile', () => {
     )
   })
 })
+
+test('a format that is not known gives no codec, also when it is a name of each object', async () => {
+  const text = openapi({
+    Order: { type: 'object', properties: { a: { type: 'string', format: 'constructor' } } },
+  })
+  const contract = await readContract({ source: { path: 'a.json' } }, { read: () => text })
+  const [field] = (contract.types.get('Order') as ObjectType).fields
+  expect(field!.type).toEqual({ kind: 'scalar', json: 'string' })
+})

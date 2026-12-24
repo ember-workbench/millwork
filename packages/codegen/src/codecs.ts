@@ -23,7 +23,7 @@ export function codecForFormat(type: string, format: string | undefined): CodecR
   if (is.undefined(format)) return undefined
   if (format === 'int64' && type === 'string') return { name: 'bigint' }
   if (type !== 'string') return undefined
-  return FORMATS[format]
+  return Object.hasOwn(FORMATS, format) ? FORMATS[format] : undefined
 }
 
 /**
