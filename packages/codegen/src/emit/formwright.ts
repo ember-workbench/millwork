@@ -46,7 +46,7 @@ function typeParts(ctx: Context, owner: string, field: Field, imports: Imports):
     return type.kind === 'scalar' ? codecParts(fieldCodec(ctx, owner, field)) : {}
   }
   // A list of enums, codecs or entities has no check of its members.
-  const parts = target && target.kind !== 'enum' ? namedParts(target, imports) : {}
+  const parts = target ? namedParts(target, imports) : {}
   return 'shape' in parts ? { ...parts, array: 'true' } : {}
 }
 
