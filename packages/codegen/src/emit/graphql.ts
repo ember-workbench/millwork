@@ -143,7 +143,7 @@ function resolver(ctx: Context, op: Operation): string {
     if (root === 'Mutation') {
       const input = op.params[0]
       return [
-        `    ${name}: (args: Record<string, unknown>) => {`,
+        `    ${name}: (${input ? 'args: Record<string, unknown>' : ''}) => {`,
         `      const record = { ...${factoryName(entity.name)}.build(), ...(${input ? `args['${input}']` : '{}'} as object), id: String(${list}.length + 1) }`,
         `      ${list}.push(record)`,
         '      return record',

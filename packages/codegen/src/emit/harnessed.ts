@@ -216,6 +216,7 @@ function routeSource(ctx: Context, op: Operation, imports: Imports): string {
       lines.push(`${list}.splice(at, 1)`)
       lines.push('return noContent()')
     } else {
+      if (!many) args = '_request'
       lines.push(`return ${reply(many ? list : `${factoryName(entity.name)}.build()`)}`)
     }
   } else {

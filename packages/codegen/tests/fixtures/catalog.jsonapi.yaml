@@ -1,0 +1,78 @@
+# The JSON:API forms that the orders fixture does not have.
+openapi: 3.1.0
+paths:
+  /books:
+    post:
+      operationId: createBook
+      requestBody:
+        content:
+          application/vnd.api+json:
+            schema:
+              type: object
+              properties: { data: { $ref: '#/components/schemas/BookResource' } }
+      responses:
+        '201':
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/BookDocument' }
+  /books/{id}:
+    patch:
+      operationId: updateBook
+      requestBody:
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/BookDocument' }
+      responses:
+        '200':
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/BookDocument' }
+    delete:
+      operationId: deleteBook
+      responses: { '204': {} }
+  /plain:
+    get:
+      operationId: getPlain
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plain' }
+components:
+  schemas:
+    Plain: { type: object, properties: { a: { type: string } } }
+    BookDocument:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/BookResource' }
+        meta: { type: object, properties: { total: { type: integer } } }
+    AuthorId:
+      type: object
+      properties: { type: { type: string, const: authors }, id: { type: string } }
+    BookResource:
+      type: object
+      description: A book.
+      properties:
+        type: { type: string, const: books }
+        id: { type: string }
+        attributes:
+          type: object
+          required: [title]
+          properties: { title: { type: string }, plain: { $ref: '#/components/schemas/Plain' } }
+        relationships:
+          type: object
+          properties:
+            author:
+              { type: object, properties: { data: { $ref: '#/components/schemas/AuthorId' } } }
+            authors:
+              type: object
+              properties:
+                { data: { type: array, items: { $ref: '#/components/schemas/AuthorId' } } }
+            links: { type: object, properties: { self: { type: string } } }
+            plain: { type: string }
+    AuthorResource:
+      type: object
+      properties:
+        type: { type: string, const: authors }
+        id: { type: string }
+        attributes: { type: object }
