@@ -62,30 +62,7 @@ export const dinero = defineCodec<DineroRaw, AnyDinero, DineroOptions | undefine
   },
   parse(raw, options) {
     const wire = options?.wire ?? 'minor'
-    if (wire === 'amount') {
-      const currency = lookup(options?.currency, options)
-      return make(integer(raw), currency, currency.exponent, options)
-    }
-    if (!isObject(raw) || Array.isArray(raw)) fail('not a money object')
-    const { amount, currency, scale } = raw
-    switch (wire) {
-      case 'minor': {
-        const found = lookup(currency, options)
-        return make(integer(amount), found, found.exponent, options)
-      }
-      case 'decimal': {
-        const found = lookup(currency, options)
-        const parsed = decimal(amount)
-        const target = Math.max(parsed.scale, found.exponent)
-        return make(rescale(parsed.coefficient, parsed.scale, target), found, target, options)
-      }
-      case 'snapshot':
-        return make(integer(amount), snapshotCurrency(currency), count(scale), options)
-      case 'minor-scaled':
-        return make(integer(amount), lookup(currency, options), count(scale), options)
-      default:
-        return fail(`unknown wire: ${String(wire)}`)
-    }
+    return wire === 'amount' ? parseBare(raw, options) : parseObject(raw, wire, options)
   },
   format(value, options) {
     const wire = options?.wire ?? 'minor'
@@ -111,6 +88,43 @@ export const dinero = defineCodec<DineroRaw, AnyDinero, DineroOptions | undefine
 
 /** Each codec in this package, keyed by its name. */
 export const codecs = Object.freeze({ dinero })
+
+function parseBare(raw: DineroRaw, options?: DineroOptions): AnyDinero {
+  const currency = lookup(options?.currency, options)
+  return make(integer(raw), currency, currency.exponent, options)
+}
+
+function parseObject(
+  raw: DineroRaw,
+  wire: Exclude<MoneyWire, 'amount'>,
+  options?: DineroOptions,
+): AnyDinero {
+  const { amount, currency, scale } = moneyObject(raw)
+  switch (wire) {
+    case 'minor': {
+      const found = lookup(currency, options)
+      return make(integer(amount), found, found.exponent, options)
+    }
+    case 'decimal':
+      return parseDecimal(amount, lookup(currency, options), options)
+    case 'snapshot':
+      return make(integer(amount), snapshotCurrency(currency), count(scale), options)
+    case 'minor-scaled':
+      return make(integer(amount), lookup(currency, options), count(scale), options)
+    default:
+      return fail(`unknown wire: ${String(wire)}`)
+  }
+}
+
+function moneyObject(raw: DineroRaw): Record<string, unknown> {
+  return !isObject(raw) || Array.isArray(raw) ? fail('not a money object') : raw
+}
+
+function parseDecimal(amount: unknown, currency: Currency, options?: DineroOptions): AnyDinero {
+  const parsed = decimal(amount)
+  const target = Math.max(parsed.scale, currency.exponent)
+  return make(rescale(parsed.coefficient, parsed.scale, target), currency, target, options)
+}
 
 interface Snapshot {
   amount: bigint
