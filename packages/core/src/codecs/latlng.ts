@@ -1,7 +1,7 @@
 import is from '@sindresorhus/is'
 
 import { defineCodec } from '../codec.js'
-import { fail } from '../internal.js'
+import { fail, plainNumber } from '../internal.js'
 
 /** A point on the earth in degrees. The value is a frozen plain object. */
 export interface LatLng {
@@ -53,7 +53,7 @@ export const latlng = defineCodec<LatLngRaw, LatLng, LatLngOptions | undefined>(
       case 'tuple':
         return pair
       case 'string':
-        return pair.join(',')
+        return pair.map(plainNumber).join(',')
       default:
         return { lat, lng }
     }
