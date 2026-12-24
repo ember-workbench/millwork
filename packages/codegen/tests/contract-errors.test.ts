@@ -3,6 +3,7 @@ import { buildSchema, introspectionFromSchema } from 'graphql'
 import { describe, expect, test } from 'vitest'
 
 import type { Config } from '../src/config.js'
+import { Imports } from '../src/emit/source.js'
 import { generate, readContract, sourceKind } from '../src/generate.js'
 import type { ObjectType } from '../src/ir.js'
 import { sampleString } from '../src/sample.js'
@@ -217,5 +218,131 @@ describe('the forms of a pattern', () => {
     pattern => {
       expect(sampleString('', { pattern })).toBeUndefined()
     },
+  )
+})
+
+describe('the small rules of the readers and the classifier', () => {
+  const props = (properties: Json, required: string[] = []) => ({
+    type: 'object',
+    required,
+    properties,
+  })
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+  const id = { type: 'string' }
+  const json = (schema: Json) => ({ content: { 'application/json': { schema } } })
+  const type = async (contract: Json, name: string, path?: string) =>
+    (await read(contract, path)).types.get(name) as ObjectType
+
+  test('an object with no fields is a shape', async () => {
+    expect(await type(openapi({ A: props({}) }), 'A')).toMatchObject({ classified: 'shape' })
+  })
+
+  test('two fields to one entity have no inverse', async () => {
+    const paths = {
+      '/a': { get: { responses: { 200: json(ref('A')) } } },
+      '/b': { get: { responses: { 200: json(ref('B')) } } },
+    }
+    const contract = openapi(
+      { A: props({ id, one: ref('B'), two: ref('B') }), B: props({ id, back: ref('A') }) },
+      paths,
+    )
+    expect((await type(contract, 'A')).fields.map(f => f.relation?.inverse)).toEqual([
+      undefined,
+      null,
+      null,
+    ])
+    expect((await type(contract, 'B')).fields[1]!.relation).toMatchObject({ inverse: null })
+  })
+
+  test('an operation has the group of its tag, and its first 2xx response', async () => {
+    const responses = { 101: json({ type: 'integer' }), 202: json({ type: 'boolean' }) }
+    const contract = await read(
+      openapi({}, { '/x/y': { get: { tags: ['t'], responses }, put: { tags: [], responses } } }),
+    )
+    expect(contract.operations).toMatchObject([
+      { group: 't', status: 202, response: { json: 'boolean' } },
+      { group: 'x' },
+    ])
+  })
+
+  test('only id: ID! gives the GraphQL rule of an entity', async () => {
+    const sdl = 'type Query { a: A b: B }\ntype A { id: String! }\ntype B { id: ID }'
+    const contract = await read(sdl, 'a.graphql')
+    for (const name of ['A', 'B']) {
+      expect(contract.types.get(name)).toMatchObject({ rule: 'entity: response id' })
+    }
+  })
+
+  test('a JSON:API resource can have the name of its entity', async () => {
+    const Order = props({ type: { const: 'orders', type: 'string' }, id, attributes: props({}) })
+    expect(await type(openapi({ Order }), 'Order')).toMatchObject({ classified: 'entity' })
+  })
+
+  test('a oneOf with one member, or with one constant two times, is not a union', async () => {
+    const member = props({ kind: { const: 'same' } }, ['kind'])
+    const schema = (names: string[]) => ({
+      $defs: {
+        A: member,
+        B: member,
+        X: props({ x: { oneOf: names.map(name => ({ $ref: `#/$defs/${name}` })) } }),
+      },
+    })
+    expect((await type(schema(['A']), 'X', 'x.json')).fields[0]!.type).toEqual({
+      kind: 'ref',
+      name: 'A',
+    })
+    await expect(read(schema(['A', 'B']), 'x.json')).rejects.toThrow('needs a discriminator')
+  })
+
+  test('an allOf with two parts is a new type', async () => {
+    const A = props({ a: id })
+    const contract = openapi({ A, B: props({ x: { allOf: [ref('A'), props({ b: id })] } }) })
+    expect((await type(contract, 'BX')).fields.map(f => f.name)).toEqual(['a', 'b'])
+  })
+
+  test('the types of nested lists and of a list with codec options', async () => {
+    const list = (items: Json) => ({ type: 'array', items })
+    const date = { type: 'string', format: 'date' }
+    const files = await generate(
+      {
+        source: { path: 'api.json' },
+        dates: '@millwork-ts/temporal',
+        codecs: { 'A.rates': { name: 'percent', options: { unit: 'bps' } } },
+      },
+      {
+        read: () =>
+          JSON.stringify(
+            openapi({ A: props({ grid: list(list(date)), rates: list({ type: 'number' }) }) }),
+          ),
+        format: text => text,
+      },
+    )
+    expect(files.get('structures.ts')).toContain("ValueOf<(typeof dates)['date']>[][]")
+    expect(files.get('structures.ts')).toContain('@field(arrayOf(percent), { optional: true, unit:')
+  })
+
+  test('a list below a record gives the state list, not one record', async () => {
+    const Order = props({ id })
+    const responses = { 200: json({ type: 'array', items: ref('Order') }) }
+    const files = await generate(
+      { source: { path: 'api.json' }, targets: ['harnessed'] },
+      {
+        read: () =>
+          JSON.stringify(openapi({ Order }, { '/shops/{id}/orders': { get: { responses } } })),
+        format: text => text,
+      },
+    )
+    expect(files.get('mocks.ts')).toContain('return json(state.orders)')
+  })
+})
+
+test('the imports of a module: an empty line only between packages and local files', () => {
+  const imports = new Imports()
+  imports.type('./b.js', 'B')
+  imports.effect('./a.js')
+  expect(String(imports)).toBe("import './a.js'\nimport type { B } from './b.js'")
+  imports.value('z', 'z')
+  expect(String(imports)).toBe(
+    "import { z } from 'z'\n\nimport './a.js'\nimport type { B } from './b.js'",
   )
 })
