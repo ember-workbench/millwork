@@ -59,6 +59,27 @@ describe('the CLI', () => {
     expect(text).toContain('Address: shape (shape: default)')
   })
 
+  test('--config reads a module, and an error of the module comes through', async () => {
+    const dir = app()
+    const config = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text)
+      return run(['explain', '--config', name], { cwd: dir, ...io() })
+    }
+    expect(await config('a.mjs', "export default { source: { path: 'api.yaml' } }")).toBe(0)
+    const sink = io()
+    writeFileSync(join(dir, 'b.mjs'), 'export const a = 1')
+    expect(await run(['--config', 'b.mjs'], { cwd: dir, ...sink })).toBe(1)
+    expect(sink.err.join('\n')).toContain('b.mjs has no default export')
+    await expect(config('c.mjs', "throw new Error('broken')")).rejects.toThrow('broken')
+    expect(await run(['--config', 'none.json'], { cwd: dir, ...io() })).toBe(1)
+  })
+
+  test('--check names a file that is not there', async () => {
+    const sink = io()
+    expect(await run(['--check'], { cwd: app(), ...sink })).toBe(1)
+    expect(sink.err.join('\n')).toContain('generated/structures.ts')
+  })
+
   test('--config with no file is an error, and it writes nothing', async () => {
     const dir = app()
     for (const args of [['--config'], ['--config', '--check']]) {
