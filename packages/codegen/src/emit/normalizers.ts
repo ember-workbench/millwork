@@ -1,6 +1,6 @@
 // The normalizers (ADR 0017) and the request builders.
 import type { Operation, TypeRef } from '../ir.js'
-import { camel, key } from '../names.js'
+import { camel, identifier, key } from '../names.js'
 import { local, objectOf, resourceType, type Context } from './context.js'
 import { emitGraphqlRequests } from './graphql.js'
 import { comment, Imports, literal, module } from './source.js'
@@ -52,7 +52,7 @@ function entityName(ctx: Context, type: TypeRef | undefined): string | undefined
 }
 
 function requestSource(ctx: Context, op: Operation, imports: Imports): string {
-  const args = op.params.map(p => `${camel(p)}: string`)
+  const args = op.params.map(p => `${identifier(p)}: string`)
   const body = op.requestBody?.kind === 'ref' ? op.requestBody.name : undefined
   if (body) {
     imports.type(local('wire'), wireName(body))
@@ -61,9 +61,12 @@ function requestSource(ctx: Context, op: Operation, imports: Imports): string {
     args.push('body: unknown')
   }
   const base = ctx.config.baseUrl ?? ''
+  // Only a name in `params` is a parameter: `/orders:batchGet` has none.
   const path = op.path
     .replace(/[`\\]|\$\{/g, '\\$&')
-    .replace(/:([A-Za-z0-9_]+)/g, (_, p: string) => `\${encodeURIComponent(${camel(p)})}`)
+    .replace(/:([A-Za-z0-9_]+)/g, (text, name: string) =>
+      op.params.includes(name) ? `\${encodeURIComponent(${identifier(name)})}` : text,
+    )
   const entity = entityName(ctx, op.response)
   const jsonapi = ctx.contract.kind === 'jsonapi'
   const contentType = jsonapi ? 'application/vnd.api+json' : 'application/json'

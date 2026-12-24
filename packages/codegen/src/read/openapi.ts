@@ -3,13 +3,18 @@
 import is from '@sindresorhus/is'
 
 import { ContractError, type Contract, type Operation } from '../ir.js'
-import { pascal } from '../names.js'
+import { camel, pascal } from '../names.js'
 import { child, localResolver, parseDocument, SchemaWalker, type Schema } from './schema.js'
 
 export { parseDocument, type Schema } from './schema.js'
 
 const SCHEMA_PREFIX = '#/components/schemas/'
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
+
+/** A path parameter as a name that a route pattern and generated code can use: `order-id` is `orderId`. */
+function paramName(name: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : camel(name)
+}
 
 /** The state of one read. */
 export class OpenApiReader extends SchemaWalker {
@@ -48,7 +53,7 @@ export class OpenApiReader extends SchemaWalker {
         const tags = op['tags']
         const group = is.array(tags) && is.string(tags[0]) ? tags[0] : (path.split('/')[1] ?? 'api')
         const at = this.source(pointer)
-        const params = [...path.matchAll(/\{([^}]+)\}/g)].map(match => match[1]!)
+        const params = [...path.matchAll(/\{([^}]+)\}/g)].map(match => paramName(match[1]!))
         const body = this.jsonContent((op['requestBody'] as Schema | undefined)?.['content'])
         const responses = (op['responses'] as Record<string, Schema> | undefined) ?? {}
         const [status, response] = Object.entries(responses).find(([code]) =>
@@ -58,7 +63,7 @@ export class OpenApiReader extends SchemaWalker {
         this.operations.push({
           id,
           method: method.toUpperCase() as Operation['method'],
-          path: path.replace(/\{([^}]+)\}/g, ':$1'),
+          path: path.replace(/\{([^}]+)\}/g, (_, name: string) => `:${paramName(name)}`),
           group,
           params,
           status: Number(status),

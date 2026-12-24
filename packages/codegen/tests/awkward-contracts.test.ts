@@ -138,3 +138,31 @@ test('a GraphQL type that holds itself ends the selection', async () => {
     'query u { u { __typename ... on A { __typename x } ... on B { __typename a { __typename x } y } } }',
   )
 })
+
+describe('paths', () => {
+  const Order = { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
+  const get = { responses: ok(ref('Order')) }
+
+  test('a parameter that is not an identifier gets a safe name in the mocks and the requests', async () => {
+    const out = await files(
+      openapi(
+        { Order },
+        { '/orders/{order-id}': { get, delete: { responses: {} } }, '/kinds/{class}': { get } },
+      ),
+    )
+    expect(out['requests.ts']).toContain('(orderId: string)')
+    expect(out['requests.ts']).toContain('`/orders/${encodeURIComponent(orderId)}`')
+    expect(out['requests.ts']).toContain('(class_: string)')
+    expect(out['requests.ts']).toContain('`/kinds/${encodeURIComponent(class_)}`')
+    expect(out['mocks.ts']).toContain("@Get('/orders/:orderId')")
+    expect(out['mocks.ts']).toContain('=== params.orderId)')
+  })
+
+  test('a colon in a path is not a parameter', async () => {
+    const out = await files(
+      openapi({ Order }, { '/orders:batchGet': { get }, '/orders/{id}:cancel': { post: get } }),
+    )
+    expect(out['requests.ts']).toContain('url: `/orders:batchGet`')
+    expect(out['requests.ts']).toContain('url: `/orders/${encodeURIComponent(id)}:cancel`')
+  })
+})
