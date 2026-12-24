@@ -8,17 +8,28 @@ import { factoryName, stateKey } from './harnessed.js'
 import { Imports, module } from './source.js'
 import { wireName } from './wire.js'
 
-/** The selection set of a type. Relations go one level deep, with no relations below. */
-function selection(ctx: Context, type: TypeRef, depth: number): string {
+/**
+ * The selection set of a type. Relations go one level deep, with no relations below. `open` has
+ * the types above this one: a type in it gives `undefined`, because its selection has no end.
+ */
+function selection(
+  ctx: Context,
+  type: TypeRef,
+  depth: number,
+  open: readonly string[] = [],
+): string | undefined {
   const inner = type.kind === 'array' ? type.of : type
   if (inner.kind !== 'ref') return ''
   const target = ctx.contract.types.get(inner.name)
   if (target?.kind === 'enum' || !target) return ''
+  if (open.includes(target.name)) return undefined
+  const path = [...open, target.name]
   if (target.kind === 'union') {
-    const parts = Object.values(target.members).map(
-      member => `... on ${member} ${selection(ctx, { kind: 'ref', name: member }, depth)}`,
-    )
-    return `{ __typename ${parts.join(' ')} }`
+    const parts = Object.values(target.members).flatMap(member => {
+      const sub = selection(ctx, { kind: 'ref', name: member }, depth, path)
+      return sub ? [`... on ${member} ${sub}`] : []
+    })
+    return `{ ${['__typename', ...parts].join(' ')} }`
   }
   const parts: string[] = []
   for (const field of target.fields) {
@@ -26,10 +37,11 @@ function selection(ctx: Context, type: TypeRef, depth: number): string {
       if (depth === 0) parts.push(`${field.name} ${selection(ctx, field.type, depth + 1)}`)
       continue
     }
-    const sub = selection(ctx, field.type, depth)
-    parts.push(sub ? `${field.name} ${sub}` : field.name)
+    const sub = selection(ctx, field.type, depth, path)
+    if (sub !== undefined) parts.push(sub ? `${field.name} ${sub}` : field.name)
   }
-  return `{ ${parts.join(' ')} }`
+  // A type with no field left still needs one.
+  return `{ ${parts.length > 0 ? parts.join(' ') : '__typename'} }`
 }
 
 const SCALAR_ARGS: Readonly<Record<string, string>> = {

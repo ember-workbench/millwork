@@ -122,3 +122,19 @@ describe('rules and null', () => {
     expect(fields.map(f => f.nullable)).toEqual([true, true, false])
   })
 })
+
+test('a GraphQL type that holds itself ends the selection', async () => {
+  const documents = async (sdl: string) => (await files(sdl, {}, 'api.graphql'))['requests.ts']
+  expect(
+    await documents(
+      'type Query { c: Comment }\ntype Comment { text: String! replies: [Comment!]! }',
+    ),
+  ).toContain('query c { c { text } }')
+  expect(
+    await documents(
+      'type Query { u: U }\nunion U = A | B\ntype A { u: U x: Int }\ntype B { a: A y: Int }',
+    ),
+  ).toContain(
+    'query u { u { __typename ... on A { __typename x } ... on B { __typename a { __typename x } y } } }',
+  )
+})
