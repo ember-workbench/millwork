@@ -2,7 +2,7 @@
 import { enumsOf, objectsOf, type Field, type TypeRef } from '../ir.js'
 import { key } from '../names.js'
 import { codecType, fieldCodec, type Context } from './context.js'
-import { Imports, module } from './source.js'
+import { Imports, literal, module } from './source.js'
 
 export function wireName(name: string): string {
   return `${name}Wire`
@@ -39,7 +39,9 @@ export function emitWire(ctx: Context): string | undefined {
   const imports = new Imports()
   const body: string[] = []
   for (const type of enums) {
-    body.push(`export type ${type.name}Raw = ${type.members.map(m => `'${m.value}'`).join(' | ')}`)
+    body.push(
+      `export type ${type.name}Raw = ${type.members.map(m => literal(m.value)).join(' | ')}`,
+    )
   }
   for (const object of objects) {
     body.push(

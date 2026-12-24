@@ -15,7 +15,7 @@ import {
   valueType,
   type Context,
 } from './context.js'
-import { Imports, literal, module } from './source.js'
+import { comment, Imports, literal, module } from './source.js'
 
 /** The objects that become shape or value classes. */
 export function structuresOf(ctx: Context): ObjectType[] {
@@ -101,7 +101,7 @@ export function decorator(
       const codec = fieldCodec(ctx, owner, field)
       if (!codec) return undefined
       Object.assign(options, codec.options)
-      return `'${codec.name}'`
+      return literal(codec.name)
     }
     if (type.kind !== 'ref') return undefined
     const target = ctx.contract.types.get(type.name)
@@ -145,14 +145,14 @@ function classSource(
   const base = object.classified === 'value' ? 'Value' : 'Shape'
   imports.value('@millwork-ts/core', base, 'field')
   const lines = [
-    ...(object.description ? [`/** ${object.description} */`] : []),
+    ...(object.description ? [`/** ${comment(object.description)} */`] : []),
     `export class ${object.name} extends ${base} {`,
     `  static override type = '${structureType(object)}'`,
   ]
   for (const field of object.fields) {
     const type = valueType(ctx, object.name, field, imports, 'structures')
     const optional = field.optional || field.nullable
-    if (field.description) lines.push(`  /** ${field.description} */`)
+    if (field.description) lines.push(`  /** ${comment(field.description)} */`)
     const head = `  ${decorator(ctx, object.name, field, imports, declared)}`
     lines.push(
       legacyDecorators(ctx)

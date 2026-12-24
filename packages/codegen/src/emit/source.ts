@@ -79,6 +79,18 @@ export function literal(value: unknown): string {
       .join(', ')} }`
   }
   return is.string(value)
-    ? `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+    ? `'${value.replace(/[\\'\n\r]/g, char => ESCAPES.get(char)!)}'`
     : String(value)
+}
+
+const ESCAPES: ReadonlyMap<string, string> = new Map([
+  ['\\', '\\\\'],
+  ["'", "\\'"],
+  ['\n', '\\n'],
+  ['\r', '\\r'],
+])
+
+/** Contract text for a comment: a comment end in the text does not end the comment. */
+export function comment(text: string): string {
+  return text.replaceAll('*/', '*\\/')
 }

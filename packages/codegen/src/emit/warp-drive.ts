@@ -10,7 +10,7 @@ import {
   valueType,
   type Context,
 } from './context.js'
-import { Imports, literal, module } from './source.js'
+import { comment, Imports, literal, module } from './source.js'
 
 export function entitiesOf(ctx: Context): ObjectType[] {
   return objectsOf(ctx.contract).filter(o => o.classified === 'entity')
@@ -21,7 +21,7 @@ export const ID = 'id'
 
 /** One schema field expression. */
 function schemaField(ctx: Context, entity: ObjectType, field: Field, imports: Imports): string {
-  const name = `'${field.name}'`
+  const name = literal(field.name)
   if (field.relation) {
     const target = objectOf(ctx, field.relation.target)!
     const legacy = ctx.config.door === 'legacy'
@@ -30,7 +30,7 @@ function schemaField(ctx: Context, entity: ObjectType, field: Field, imports: Im
       inverse: field.relation.inverse,
       ...(legacy ? {} : { linksMode: true }),
     }
-    return `{ kind: '${field.relation.kind}', name: ${name}, type: '${resourceType(target)}', options: ${literal(options).replace('inverse: null', 'inverse: null')} }`
+    return `{ kind: '${field.relation.kind}', name: ${name}, type: ${literal(resourceType(target))}, options: ${literal(options)} }`
   }
   const wd = '@millwork-ts/warp-drive'
   const type = field.type
@@ -48,7 +48,7 @@ function schemaField(ctx: Context, entity: ObjectType, field: Field, imports: Im
       const map = Object.entries(target.members)
         .map(([v, m]) => `${key(v)}: ${m}`)
         .join(', ')
-      return `shapeArrayField(${name}, { ${map} }, { discriminator: '${target.discriminator}' })`
+      return `shapeArrayField(${name}, { ${map} }, { discriminator: ${literal(target.discriminator)} })`
     }
     if (target?.kind === 'enum') {
       imports.value(wd, 'valueArrayField')
@@ -57,7 +57,7 @@ function schemaField(ctx: Context, entity: ObjectType, field: Field, imports: Im
     const codec = fieldCodec(ctx, entity.name, field)
     if (codec) {
       imports.value(wd, 'valueArrayField')
-      return `valueArrayField(${name}, '${codec.name}'${codec.options ? `, ${literal(codec.options)}` : ''})`
+      return `valueArrayField(${name}, ${literal(codec.name)}${codec.options ? `, ${literal(codec.options)}` : ''})`
     }
     imports.value(wd, 'valueField')
     return `valueField(${name})`
@@ -74,7 +74,7 @@ function schemaField(ctx: Context, entity: ObjectType, field: Field, imports: Im
       const map = Object.entries(target.members)
         .map(([v, m]) => `${key(v)}: ${m}`)
         .join(', ')
-      return `shapeField(${name}, { ${map} }, { discriminator: '${target.discriminator}' })`
+      return `shapeField(${name}, { ${map} }, { discriminator: ${literal(target.discriminator)} })`
     }
     if (target?.kind === 'object') {
       imports.value(local('structures'), target.name)
@@ -89,7 +89,7 @@ function schemaField(ctx: Context, entity: ObjectType, field: Field, imports: Im
   const codec = fieldCodec(ctx, entity.name, field)
   imports.value(wd, 'valueField')
   if (!codec) return `valueField(${name})`
-  return `valueField(${name}, '${codec.name}'${codec.options ? `, ${literal(codec.options)}` : ''})`
+  return `valueField(${name}, ${literal(codec.name)}${codec.options ? `, ${literal(codec.options)}` : ''})`
 }
 
 /** The record type of a field: a relation is the target record type. */
@@ -117,9 +117,9 @@ export function emitSchemas(ctx: Context): string | undefined {
     const fields = entity.fields.filter(f => f.name !== ID)
     body.push(
       [
-        ...(entity.description ? [`/** ${entity.description} */`] : []),
+        ...(entity.description ? [`/** ${comment(entity.description)} */`] : []),
         `export const ${entity.name}Schema = withDefaults({`,
-        `  type: '${resourceType(entity)}',`,
+        `  type: ${literal(resourceType(entity))},`,
         `  fields: [`,
         ...fields.map(f => `    ${schemaField(ctx, entity, f, imports)},`),
         `  ],`,
@@ -132,7 +132,7 @@ export function emitSchemas(ctx: Context): string | undefined {
         `export interface ${entity.name} {`,
         `  readonly id: string`,
         ...fields.map(f => `  ${key(f.name)}: ${recordFieldType(ctx, entity, f, imports)}`),
-        `  [Type]: '${resourceType(entity)}'`,
+        `  [Type]: ${literal(resourceType(entity))}`,
         `}`,
       ].join('\n'),
     )

@@ -3,7 +3,7 @@ import type { Operation, TypeRef } from '../ir.js'
 import { camel, key } from '../names.js'
 import { local, objectOf, resourceType, type Context } from './context.js'
 import { emitGraphqlRequests } from './graphql.js'
-import { Imports, literal, module } from './source.js'
+import { comment, Imports, literal, module } from './source.js'
 import { entitiesOf } from './warp-drive.js'
 import { wireName } from './wire.js'
 
@@ -61,10 +61,9 @@ function requestSource(ctx: Context, op: Operation, imports: Imports): string {
     args.push('body: unknown')
   }
   const base = ctx.config.baseUrl ?? ''
-  const path = op.path.replace(
-    /:([A-Za-z0-9_]+)/g,
-    (_, p: string) => `\${encodeURIComponent(${camel(p)})}`,
-  )
+  const path = op.path
+    .replace(/[`\\]|\$\{/g, '\\$&')
+    .replace(/:([A-Za-z0-9_]+)/g, (_, p: string) => `\${encodeURIComponent(${camel(p)})}`)
   const entity = entityName(ctx, op.response)
   const jsonapi = ctx.contract.kind === 'jsonapi'
   const contentType = jsonapi ? 'application/vnd.api+json' : 'application/json'
@@ -80,7 +79,7 @@ function requestSource(ctx: Context, op: Operation, imports: Imports): string {
     ...(entity && !jsonapi ? [`options: { contract: '${entity}' }`] : []),
   ]
   return [
-    `  /** ${op.method} ${op.path} */`,
+    `  /** ${comment(`${op.method} ${op.path}`)} */`,
     `  ${key(camel(op.id))}: (${args.join(', ')}) => ({`,
     ...fields.map(f => `    ${f},`),
     '  }),',

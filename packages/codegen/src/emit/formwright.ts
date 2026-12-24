@@ -8,12 +8,12 @@ import { entitiesOf, ID } from './warp-drive.js'
 
 /** One field of the Millwork JSON form, as source. */
 function jsonField(ctx: Context, owner: string, field: Field, imports: Imports): string {
-  const out: Record<string, string> = { name: `'${field.name}'` }
+  const out: Record<string, string> = { name: literal(field.name) }
   const one = (type: TypeRef): void => {
     if (type.kind === 'scalar') {
       const codec = fieldCodec(ctx, owner, field)
       if (codec) {
-        out['codec'] = `'${codec.name}'`
+        out['codec'] = literal(codec.name)
         if (codec.options) out['options'] = literal(codec.options)
       }
       return
@@ -30,7 +30,7 @@ function jsonField(ctx: Context, owner: string, field: Field, imports: Imports):
       out['shape'] = `{ ${Object.entries(target.members)
         .map(([v, m]) => `${key(v)}: ${m}`)
         .join(', ')} }`
-      out['discriminator'] = `'${target.discriminator}'`
+      out['discriminator'] = literal(target.discriminator)
     }
   }
   if (field.type.kind === 'array') {
@@ -56,7 +56,7 @@ function entityForm(ctx: Context, entity: ObjectType, imports: Imports): string 
   return [
     `/** The form fields of a ${entity.name} record: each attribute, with no relations. */`,
     `const ${entity.name}Form = shape({`,
-    `  type: '${resourceType(entity)}~form',`,
+    `  type: ${literal(`${resourceType(entity)}~form`)},`,
     `  fields: [`,
     ...fields.map(f => `    ${jsonField(ctx, entity.name, f, imports)},`),
     `  ],`,

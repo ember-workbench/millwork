@@ -13,7 +13,7 @@ import {
 } from './context.js'
 import { sampleString } from '../sample.js'
 import { graphqlMockBody } from './graphql.js'
-import { Imports, literal, module } from './source.js'
+import { comment, Imports, literal, module } from './source.js'
 import { wireName } from './wire.js'
 
 /** The default raw value of a codec in a factory, as source. */
@@ -79,7 +79,7 @@ function fieldDefault(
   }
   if (field.example !== undefined) return literal(field.example)
   if (field.default !== undefined) return literal(field.default)
-  if (field.constant !== undefined) return `'${field.constant}'`
+  if (field.constant !== undefined) return literal(field.constant)
   if (field.optional) return undefined
   return typeDefault(ctx, owner, field, field.type, imports)
 }
@@ -126,7 +126,7 @@ function typeDefault(
     return 'null'
   }
   const target = ctx.contract.types.get(type.name)
-  if (target?.kind === 'enum') return `'${target.members[0]!.value}'`
+  if (target?.kind === 'enum') return literal(target.members[0]!.value)
   if (target?.kind === 'union') {
     const first = Object.values(target.members)[0]!
     return `() => ${factoryName(first)}.build()`
@@ -145,9 +145,9 @@ function factorySource(ctx: Context, object: ObjectType, imports: Imports): stri
     object.classified === 'entity' ? object.fields.find(f => enumOf(ctx, f.type)) : undefined
   const target = enumField ? enumOf(ctx, enumField.type) : undefined
   const traits = target
-    ? `, {\n  traits: {\n${target.members.map(m => `    ${key(m.value)}: { ${key(enumField!.name)}: '${m.value}' as const },`).join('\n')}\n  },\n}`
+    ? `, {\n  traits: {\n${target.members.map(m => `    ${key(m.value)}: { ${key(enumField!.name)}: ${literal(m.value)} as const },`).join('\n')}\n  },\n}`
     : ''
-  const traitType = target ? `, ${target.members.map(m => `'${m.value}'`).join(' | ')}` : ''
+  const traitType = target ? `, ${target.members.map(m => literal(m.value)).join(' | ')}` : ''
   return [
     `/** Builds ${object.name} wire data. Each build has the next sequence number. */`,
     `export const ${factoryName(object.name)} = defineFactory<${wireName(object.name)}${traitType}>({`,
@@ -243,14 +243,14 @@ function routeSource(ctx: Context, op: Operation, imports: Imports): string {
   if (legacyDecorators(ctx)) {
     return [
       `  // ${op.method} ${op.path} (${op.id})`,
-      `  http.${op.method.toLowerCase()}('${(ctx.config.baseUrl ?? '') + routeOf(op)}', (${signature}) => {`,
+      `  http.${op.method.toLowerCase()}(${literal((ctx.config.baseUrl ?? '') + routeOf(op))}, (${signature}) => {`,
       ...lines.map(line => `    ${line}`),
       '  }),',
     ].join('\n')
   }
   return [
-    `  /** ${op.method} ${op.path} (${op.id}) */`,
-    `  @${decorator}('${routeOf(op)}') ${camel(op.id)}(${signature}) {`,
+    `  /** ${comment(`${op.method} ${op.path} (${op.id})`)} */`,
+    `  @${decorator}(${literal(routeOf(op))}) ${camel(op.id)}(${signature}) {`,
     ...lines.map(line => `    ${line}`),
     '  }',
   ].join('\n')
@@ -320,8 +320,8 @@ export function emitMocks(ctx: Context): string | undefined {
     harnesses.push(name)
     body.push(
       [
-        `/** The ${group} routes of the contract, over the mock state. */`,
-        `@Api({ base: '${ctx.config.baseUrl ?? ''}' })`,
+        `/** The ${comment(group)} routes of the contract, over the mock state. */`,
+        `@Api({ base: ${literal(ctx.config.baseUrl ?? '')} })`,
         `export class ${name} extends ApiHarness<MockState> {`,
         ops.map(op => routeSource(ctx, op, imports)).join('\n\n'),
         '}',

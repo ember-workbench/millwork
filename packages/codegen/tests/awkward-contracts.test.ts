@@ -1,0 +1,72 @@
+// Contracts with names, texts and rules that are valid but not usual.
+import { transform } from 'esbuild'
+import { describe, expect, test } from 'vitest'
+
+import type { Config } from '../src/config.js'
+import { generate, readContract } from '../src/generate.js'
+import type { ObjectType } from '../src/ir.js'
+import { sampleString } from '../src/sample.js'
+
+type Json = Record<string, unknown>
+
+/** An OpenAPI document with these schemas and paths. */
+function openapi(schemas: Json, paths: Json = {}, version = '3.0.3'): string {
+  return JSON.stringify({ openapi: version, info: { title: 't' }, paths, components: { schemas } })
+}
+
+/** The output files. Each one must be valid TypeScript. */
+async function files(text: string, config: Partial<Config> = {}, path = 'api.json') {
+  const out = await generate(
+    { source: { path }, dates: '@millwork-ts/temporal', ...config },
+    { read: () => text, format: source => source, warn: () => {} },
+  )
+  for (const [name, source] of out) {
+    await expect(transform(source, { loader: 'ts' }), name).resolves.toBeDefined()
+  }
+  return Object.fromEntries(out)
+}
+
+/** A response with a schema. */
+const ok = (schema: Json) => ({ 200: { content: { 'application/json': { schema } } } })
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+
+test('quotes, line breaks and comment ends in the contract give valid source', async () => {
+  const out = await files(
+    openapi(
+      {
+        State: { type: 'string', enum: ["won't", 'a\\b'], description: 'x */ y' },
+        Cat: { type: 'object', properties: { "it's": { type: 'string', const: "cat's" } } },
+        Dog: { type: 'object', properties: { "it's": { type: 'string', const: 'dog' } } },
+        Pet: {
+          oneOf: [ref('Cat'), ref('Dog')],
+          discriminator: { propertyName: "it's" },
+        },
+        Order: {
+          type: 'object',
+          description: 'a */ b',
+          required: ['id', 'state', 'pet'],
+          properties: {
+            id: { type: 'string' },
+            state: ref('State'),
+            states: { type: 'array', items: ref('State') },
+            pet: ref('Pet'),
+            pets: { type: 'array', items: ref('Pet') },
+            "customer's": { type: 'string', description: 'c */ d', example: 'one\ntwo\rthree' },
+          },
+        },
+        Box: { type: 'object', properties: { pet: ref('Pet'), state: ref('State') } },
+      },
+      {
+        "/o'x/*/{id}": { get: { responses: ok(ref('Order')) } },
+        '/`${x}`': { get: { operationId: 'odd', responses: ok(ref('Order')) } },
+      },
+      '3.1.0',
+    ),
+  )
+  expect(out['enums.ts']).toContain(String.raw`State.of('won\'t')`)
+  expect(out['enums.ts']).toContain(String.raw`State.of('a\\b')`)
+  expect(out['wire.ts']).toContain(String.raw`'won\'t' | 'a\\b'`)
+  expect(out['mocks.ts']).toContain(String.raw`'one\ntwo\rthree'`)
+  expect(out['mocks.ts']).toContain(String.raw`'cat\'s'`)
+  expect(out['structures.ts']).toContain(String.raw`'it\'s'`)
+})
