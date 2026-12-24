@@ -70,6 +70,27 @@ const RULE_KEYS: ReadonlyArray<keyof Rules> = [
 ]
 const MARKS: ReadonlySet<string> = new Set(['entity', 'shape', 'value'])
 
+/** The limit that each boolean flag of OpenAPI 3.0 changes. */
+const EXCLUSIVE = [
+  ['exclusiveMinimum', 'minimum'],
+  ['exclusiveMaximum', 'maximum'],
+] as const
+
+/** The rules of a schema. `minimum: 0` with `exclusiveMinimum: true` is `exclusiveMinimum: 0`. */
+function rulesOf(schema: Schema): Rules {
+  const rules: Schema = {}
+  for (const rule of RULE_KEYS) if (!is.undefined(schema[rule])) rules[rule] = schema[rule]
+  for (const [flag, limit] of EXCLUSIVE) {
+    if (!is.boolean(rules[flag])) continue
+    const exclusive = rules[flag] && !is.undefined(rules[limit])
+    delete rules[flag]
+    if (!exclusive) continue
+    rules[flag] = rules[limit]
+    delete rules[limit]
+  }
+  return rules as Rules
+}
+
 /** Parses YAML or JSON text. */
 export function parseDocument(text: string, file: string): Schema {
   const document: unknown = parse(text)
@@ -407,10 +428,7 @@ export class SchemaWalker {
     const ref = schema['$ref']
     const { schema: target, source } =
       is.string(ref) && !this.named(schema, at) ? this.resolve(ref, at) : { schema, source: at }
-    const rules: Rules = {}
-    for (const rule of RULE_KEYS) {
-      if (!is.undefined(target[rule])) (rules as Record<string, unknown>)[rule] = target[rule]
-    }
+    const rules = rulesOf(target)
     const type = target['type']
     const constant = is.string(target['const']) ? target['const'] : undefined
     return {

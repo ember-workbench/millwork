@@ -84,3 +84,29 @@ test('two enum values with one member name stop the run, and x-enum-varnames giv
     files('type Query { a: A }\nenum A { FOO_BAR foo_bar }', {}, 'api.graphql'),
   ).rejects.toThrow('the values "FOO_BAR" and "foo_bar" of the enum A')
 })
+
+describe('rules and null', () => {
+  const order = async (properties: Json, version?: string) => {
+    const text = openapi(
+      { A: { type: 'object' }, Order: { type: 'object', properties } },
+      {},
+      version,
+    )
+    const contract = await readContract(
+      { source: { path: 'api.json' } },
+      { read: () => text, warn: () => {} },
+    )
+    return (contract.types.get('Order') as ObjectType).fields
+  }
+
+  test('the boolean exclusiveMinimum and exclusiveMaximum of OpenAPI 3.0 become limits', async () => {
+    const [a, b, c] = await order({
+      a: { type: 'number', minimum: 0, exclusiveMinimum: true, maximum: 9, exclusiveMaximum: true },
+      b: { type: 'number', minimum: 1, exclusiveMinimum: false },
+      c: { type: 'number', exclusiveMinimum: true },
+    })
+    expect(a!.rules).toEqual({ exclusiveMinimum: 0, exclusiveMaximum: 9 })
+    expect(b!.rules).toEqual({ minimum: 1 })
+    expect(c!.rules).toBeUndefined()
+  })
+})
