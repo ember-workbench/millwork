@@ -1,6 +1,7 @@
 import is from '@sindresorhus/is'
 
 import { defineCodec, parseWith, type Codec } from '../codec.js'
+import { numberToParts, rescale } from '../internal.js'
 import {
   codecNamed,
   registerShapes,
@@ -1211,6 +1212,15 @@ function check(spec: Spec, raw: unknown, path: Array<string | number>): Issue[] 
 
 type RuleName = keyof FieldRules
 
+// Exact: `19.99 / 0.01` is 1998.9999999999998 in floats.
+function isMultiple(raw: number, of: number): boolean {
+  if (!Number.isFinite(raw) || !Number.isFinite(of) || of === 0) return Number.isInteger(raw / of)
+  const a = numberToParts(raw)
+  const b = numberToParts(of)
+  const scale = Math.max(a.scale, b.scale)
+  return rescale(a, scale) % rescale(b, scale) === 0n
+}
+
 const RULES: ReadonlyArray<[RuleName, (raw: unknown, limit: number & string) => boolean]> = [
   ['minLength', (raw, n) => !is.string(raw) || [...raw].length >= n],
   ['maxLength', (raw, n) => !is.string(raw) || [...raw].length <= n],
@@ -1219,7 +1229,7 @@ const RULES: ReadonlyArray<[RuleName, (raw: unknown, limit: number & string) => 
   ['maximum', (raw, n) => !is.number(raw) || raw <= n],
   ['exclusiveMinimum', (raw, n) => !is.number(raw) || raw > n],
   ['exclusiveMaximum', (raw, n) => !is.number(raw) || raw < n],
-  ['multipleOf', (raw, n) => !is.number(raw) || Number.isInteger(raw / n)],
+  ['multipleOf', (raw, n) => !is.number(raw) || isMultiple(raw, n)],
   ['minItems', (raw, n) => !is.array(raw) || raw.length >= n],
   ['maxItems', (raw, n) => !is.array(raw) || raw.length <= n],
 ]

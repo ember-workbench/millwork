@@ -73,3 +73,16 @@ describe('field rules', () => {
     expect(Object.isFrozen(definition?.rules)).toBe(true)
   })
 })
+
+test('multipleOf is exact for decimal numbers', () => {
+  const Cents = shape({
+    type: 'rules-cents',
+    fields: [{ name: 'price', rules: { multipleOf: 0.01 } }],
+  })
+  const issues = (price: number) => {
+    const result = shapeSchema(Cents)['~standard'].validate({ price })
+    return 'issues' in result ? result.issues?.length : 0
+  }
+  for (const price of [19.99, 0.3, -1.1, 0, 5, 1e21]) expect(issues(price), String(price)).toBe(0)
+  for (const price of [1.005, 1e-7]) expect(issues(price), String(price)).toBe(1)
+})
