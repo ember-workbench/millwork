@@ -1,6 +1,8 @@
 // A small source writer: it collects imports and writes one module.
 import is from '@sindresorhus/is'
 
+import { key } from '../names.js'
+
 /** The imports of one module. */
 export class Imports {
   private readonly values = new Map<string, Set<string>>()
@@ -27,30 +29,33 @@ export class Imports {
   }
 
   toString(): string {
-    const order = (a: string, b: string) => {
-      const local = (s: string) => (s.startsWith('.') ? 1 : 0)
-      return local(a) - local(b) || a.localeCompare(b)
-    }
     const froms = [...new Set([...this.values.keys(), ...this.types.keys(), ...this.sideEffects])]
-    froms.sort(order)
+    froms.sort((a, b) => Number(isLocal(a)) - Number(isLocal(b)) || a.localeCompare(b))
     const lines: string[] = []
-    let local = false
-    for (const from of froms) {
-      if (from.startsWith('.') && !local && lines.length > 0) lines.push('')
-      if (from.startsWith('.')) local = true
-      if (this.sideEffects.has(from)) lines.push(`import '${from}'`)
-      const values = [...(this.values.get(from) ?? [])].sort()
-      const types = [...(this.types.get(from) ?? [])].filter(t => !values.includes(t)).sort()
-      if (values.length > 0) {
-        const parts = [...values, ...types.map(t => `type ${t}`)]
-        lines.push(`import { ${parts.join(', ')} } from '${from}'`)
-      } else if (types.length > 0) {
-        lines.push(`import type { ${types.join(', ')} } from '${from}'`)
-      }
-    }
+    // An empty line comes before the first local import, when there are package imports.
+    const firstLocal = froms.findIndex(isLocal)
+    froms.forEach((from, i) => {
+      if (i === firstLocal && lines.length > 0) lines.push('')
+      lines.push(...this.linesOf(from))
+    })
     return lines.join('\n')
   }
+
+  private linesOf(from: string): string[] {
+    const lines = this.sideEffects.has(from) ? [`import '${from}'`] : []
+    const values = [...(this.values.get(from) ?? [])].sort()
+    const types = [...(this.types.get(from) ?? [])].filter(t => !values.includes(t)).sort()
+    if (values.length > 0) {
+      const parts = [...values, ...types.map(t => `type ${t}`)]
+      lines.push(`import { ${parts.join(', ')} } from '${from}'`)
+    } else if (types.length > 0) {
+      lines.push(`import type { ${types.join(', ')} } from '${from}'`)
+    }
+    return lines
+  }
 }
+
+const isLocal = (from: string) => from.startsWith('.')
 
 /** The first line of each generated file. */
 export function header(file: string): string {
@@ -71,12 +76,7 @@ export function literal(value: unknown): string {
       ([, v]) => v !== undefined,
     )
     if (entries.length === 0) return '{}'
-    return `{ ${entries
-      .map(
-        ([k, v]) =>
-          `${/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? k : JSON.stringify(k)}: ${literal(v)}`,
-      )
-      .join(', ')} }`
+    return `{ ${entries.map(([k, v]) => `${key(k)}: ${literal(v)}`).join(', ')} }`
   }
   return is.string(value)
     ? `'${value.replace(/[\\'\n\r]/g, char => ESCAPES.get(char)!)}'`

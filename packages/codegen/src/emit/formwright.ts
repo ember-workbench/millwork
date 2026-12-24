@@ -1,50 +1,63 @@
 // The Formwright emitter: a Standard Schema validator for each shape, value and entity.
-import type { Field, ObjectType, TypeRef } from '../ir.js'
-import { key } from '../names.js'
-import { enumCodecName, fieldCodec, local, resourceType, type Context } from './context.js'
+import type { CodecRef, Field, NamedType, ObjectType } from '../ir.js'
+import {
+  enumCodecName,
+  fieldCodec,
+  local,
+  resourceType,
+  unionClasses,
+  type Context,
+} from './context.js'
 import { structuresOf } from './millwork.js'
 import { Imports, literal, module } from './source.js'
 import { entitiesOf, ID } from './warp-drive.js'
 
+type Parts = Record<string, string>
+
+/** The parts of a field that names an enum, a class or a union. An entity gives none. */
+function namedParts(target: NamedType, imports: Imports): Parts {
+  if (target.kind === 'enum') return { codec: `'${enumCodecName(target)}'` }
+  if (target.kind === 'union') {
+    return {
+      shape: unionClasses(target, imports),
+      discriminator: literal(target.discriminator),
+    }
+  }
+  if (target.classified === 'entity') return {}
+  imports.value(local('structures'), target.name)
+  return { shape: target.name }
+}
+
+function codecParts(codec: CodecRef | undefined): Parts {
+  if (!codec) return {}
+  return {
+    codec: literal(codec.name),
+    ...(codec.options ? { options: literal(codec.options) } : {}),
+  }
+}
+
+/** The parts that come from the type of a field. */
+function typeParts(ctx: Context, owner: string, field: Field, imports: Imports): Parts {
+  const { type } = field
+  const inner = type.kind === 'array' ? type.of : type
+  const target = inner.kind === 'ref' ? ctx.contract.types.get(inner.name) : undefined
+  if (type.kind !== 'array') {
+    if (target) return namedParts(target, imports)
+    return type.kind === 'scalar' ? codecParts(fieldCodec(ctx, owner, field)) : {}
+  }
+  // A list of enums, codecs or entities has no check of its members.
+  const parts = target && target.kind !== 'enum' ? namedParts(target, imports) : {}
+  return 'shape' in parts ? { ...parts, array: 'true' } : {}
+}
+
 /** One field of the Millwork JSON form, as source. */
 function jsonField(ctx: Context, owner: string, field: Field, imports: Imports): string {
-  const out: Record<string, string> = { name: literal(field.name) }
-  const one = (type: TypeRef): void => {
-    if (type.kind === 'scalar') {
-      const codec = fieldCodec(ctx, owner, field)
-      if (codec) {
-        out['codec'] = literal(codec.name)
-        if (codec.options) out['options'] = literal(codec.options)
-      }
-      return
-    }
-    if (type.kind !== 'ref') return
-    const target = ctx.contract.types.get(type.name)
-    if (target?.kind === 'enum') out['codec'] = `'${enumCodecName(target)}'`
-    if (target?.kind === 'object' && target.classified !== 'entity') {
-      imports.value(local('structures'), target.name)
-      out['shape'] = target.name
-    }
-    if (target?.kind === 'union') {
-      Object.values(target.members).forEach(m => imports.value(local('structures'), m))
-      out['shape'] = `{ ${Object.entries(target.members)
-        .map(([v, m]) => `${key(v)}: ${m}`)
-        .join(', ')} }`
-      out['discriminator'] = literal(target.discriminator)
-    }
+  const out: Parts = {
+    name: literal(field.name),
+    ...typeParts(ctx, owner, field, imports),
+    ...(field.optional || field.nullable ? { optional: 'true' } : {}),
+    ...(field.rules ? { rules: literal(field.rules) } : {}),
   }
-  if (field.type.kind === 'array') {
-    const of = field.type.of
-    const target = of.kind === 'ref' ? ctx.contract.types.get(of.name) : undefined
-    if ((target?.kind === 'object' && target.classified !== 'entity') || target?.kind === 'union') {
-      one(of)
-      out['array'] = 'true'
-    }
-  } else {
-    one(field.type)
-  }
-  if (field.optional || field.nullable) out['optional'] = 'true'
-  if (field.rules) out['rules'] = literal(field.rules)
   return `{ ${Object.entries(out)
     .map(([k, v]) => `${k}: ${v}`)
     .join(', ')} }`

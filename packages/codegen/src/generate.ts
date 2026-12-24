@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import is from '@sindresorhus/is'
 
 import { classify } from './classify.js'
-import { ALL_TARGETS, type Config } from './config.js'
+import { ALL_TARGETS, type Config, type Target } from './config.js'
 import { FILES, type Context } from './emit/context.js'
 import { emitValidators } from './emit/formwright.js'
 import { emitStructures } from './emit/millwork.js'
@@ -13,7 +13,7 @@ import { emitEnums } from './emit/real-enums.js'
 import { emitRegister } from './emit/register.js'
 import { emitSchemas } from './emit/warp-drive.js'
 import { emitWire } from './emit/wire.js'
-import { ContractError, type Contract, type SourceKind } from './ir.js'
+import type { Contract, SourceKind } from './ir.js'
 import { readOpenApi } from './read/openapi.js'
 import { parseDocument } from './read/schema.js'
 
@@ -29,21 +29,24 @@ export interface GenerateOptions {
   format?: (text: string, path: string) => string | Promise<string>
 }
 
-/** The kind of a document from its keys, or `undefined`. */
-function kindOfContent(text: string, file: string): SourceKind | undefined {
-  let document: Record<string, unknown>
+/** The document of a text, or `undefined` when it is not YAML or JSON with keys. */
+function parsed(text: string, file: string): Record<string, unknown> | undefined {
   try {
-    document = parseDocument(text, file)
+    return parseDocument(text, file)
   } catch {
     return undefined
   }
+}
+
+/** The kind of a document from its keys, or `undefined`. */
+function kindOfContent(text: string, file: string): SourceKind | undefined {
+  const document = parsed(text, file)
+  if (!document) return undefined
   if ('openapi' in document) return 'openapi'
   const data = document['data']
   if ('__schema' in document || (is.plainObject(data) && '__schema' in data)) return 'graphql'
-  if (['$schema', '$defs', 'definitions', 'properties'].some(key => key in document)) {
-    return 'json-schema'
-  }
-  return undefined
+  const schema = ['$schema', '$defs', 'definitions', 'properties'].some(key => key in document)
+  return schema ? 'json-schema' : undefined
 }
 
 /**
@@ -52,14 +55,12 @@ function kindOfContent(text: string, file: string): SourceKind | undefined {
  * `properties` (JSON Schema). Else the file name.
  */
 export function sourceKind(config: Config, text?: string): SourceKind {
-  if (config.source.kind) return config.source.kind
-  if (/\.(graphql|gql)$/.test(config.source.path)) return 'graphql'
-  const byContent = is.undefined(text) ? undefined : kindOfContent(text, config.source.path)
+  const { kind, path } = config.source
+  if (kind) return kind
+  if (/\.(graphql|gql)$/.test(path)) return 'graphql'
+  const byContent = is.undefined(text) ? undefined : kindOfContent(text, path)
   if (byContent) return byContent
-  if (/\.json$/.test(config.source.path) && /introspection|schema/.test(config.source.path)) {
-    return 'graphql'
-  }
-  return 'openapi'
+  return /\.json$/.test(path) && /introspection|schema/.test(path) ? 'graphql' : 'openapi'
 }
 
 /** The `read` option, or a reader of files from `cwd`. */
@@ -128,19 +129,20 @@ async function prettierFormat(text: string, path: string): Promise<string> {
   }
 }
 
-/** Runs codegen. It gives each output file by its path in the `out` directory. */
-export async function generate(
-  config: Config,
-  options: GenerateOptions = {},
-): Promise<Map<string, string>> {
-  const contract = await readContract(config, options)
-  const ctx: Context = {
-    contract,
-    config,
-    warn: warnerOf(options),
+type Emitted = Map<FileKey, string | undefined>
+
+async function emitRequestFiles(ctx: Context, out: Emitted): Promise<void> {
+  const { emitNormalizers, emitRequests } = await import('./emit/normalizers.js')
+  // A JSON:API contract needs no normalizers, and a JSON Schema has no operations (FR-6).
+  if (ctx.contract.kind !== 'jsonapi' && ctx.contract.kind !== 'json-schema') {
+    out.set('normalizers', emitNormalizers(ctx))
   }
-  const targets = new Set(config.targets ?? ALL_TARGETS)
-  const out = new Map<FileKey, string | undefined>()
+  out.set('requests', emitRequests(ctx))
+}
+
+/** Runs the emitter of each target. The order here is the order of the index file. */
+async function emitTargets(ctx: Context, targets: ReadonlySet<Target>): Promise<Emitted> {
+  const out: Emitted = new Map()
   if (targets.has('real-enums')) out.set('enums', emitEnums(ctx))
   if (targets.has('millwork')) out.set('structures', emitStructures(ctx))
   if (targets.has('warp-drive')) out.set('schemas', emitSchemas(ctx))
@@ -150,19 +152,30 @@ export async function generate(
     const { emitMocks } = await import('./emit/harnessed.js')
     out.set('mocks', emitMocks(ctx))
   }
-  if (targets.has('warp-drive')) {
-    const { emitNormalizers, emitRequests } = await import('./emit/normalizers.js')
-    // A JSON:API contract needs no normalizers, and a JSON Schema has no operations (FR-6).
-    if (contract.kind !== 'jsonapi' && contract.kind !== 'json-schema') {
-      out.set('normalizers', emitNormalizers(ctx))
-    }
-    out.set('requests', emitRequests(ctx))
-  }
+  if (targets.has('warp-drive')) await emitRequestFiles(ctx, out)
   const present = new Set([...out].filter(([, text]) => text !== undefined).map(([k]) => k))
-  out.set('register', emitRegister(ctx, present))
-  const files = new Map<string, string>()
+  return out.set('register', emitRegister(ctx, present))
+}
+
+/** Runs codegen. It gives each output file by its path in the `out` directory. */
+export async function generate(
+  config: Config,
+  options: GenerateOptions = {},
+): Promise<Map<string, string>> {
+  const contract = await readContract(config, options)
+  const ctx: Context = { contract, config, warn: warnerOf(options) }
+  const out = await emitTargets(ctx, new Set(config.targets ?? ALL_TARGETS))
   const outDir = resolve(options.cwd ?? process.cwd(), config.out ?? 'app/generated')
-  const format = options.format ?? prettierFormat
+  return formatFiles(out, outDir, options.format ?? prettierFormat)
+}
+
+/** Formats each module that has a text, and adds the index file. */
+async function formatFiles(
+  out: Emitted,
+  outDir: string,
+  format: NonNullable<GenerateOptions['format']>,
+): Promise<Map<string, string>> {
+  const files = new Map<string, string>()
   const index: string[] = []
   for (const [name, text] of out) {
     if (text === undefined) continue
@@ -170,9 +183,7 @@ export async function generate(
     files.set(path, await format(text, resolve(outDir, path)))
     index.push(`export * from './${FILES[name]}.js'`)
   }
-  files.set('index.ts', await format(`${index.join('\n')}\n`, resolve(outDir, 'index.ts')))
-  if (files.size === 1) throw new ContractError('the contract gives no output')
-  return files
+  return files.set('index.ts', await format(`${index.join('\n')}\n`, resolve(outDir, 'index.ts')))
 }
 
 type FileKey = keyof typeof FILES

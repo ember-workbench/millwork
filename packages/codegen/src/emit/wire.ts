@@ -1,7 +1,7 @@
 // The wire types: the raw JSON of each object, for the mocks, the factories and the normalizers.
 import { enumsOf, objectsOf, type Field, type TypeRef } from '../ir.js'
 import { key } from '../names.js'
-import { codecType, fieldCodec, type Context } from './context.js'
+import { codecType, fieldCodec, jsonType, listType, type Context } from './context.js'
 import { Imports, literal, module } from './source.js'
 
 export function wireName(name: string): string {
@@ -14,14 +14,10 @@ export function wireType(ctx: Context, owner: string, field: Field, imports: Imp
     return field.relation.kind === 'hasMany' ? 'string[]' : 'string'
   }
   const inner = (type: TypeRef): string => {
-    if (type.kind === 'array') {
-      const of = inner(type.of)
-      return `${of.includes('|') ? `(${of})` : of}[]`
-    }
+    if (type.kind === 'array') return listType(inner(type.of))
     if (type.kind === 'scalar') {
       const codec = fieldCodec(ctx, owner, field) ?? type.codec
-      if (codec) return codecType(ctx, codec, imports, 'RawOf')
-      return type.json === 'integer' ? 'number' : type.json
+      return codec ? codecType(ctx, codec, imports, 'RawOf') : jsonType(type)
     }
     const target = ctx.contract.types.get(type.name)
     if (target?.kind === 'enum') return `${target.name}Raw`

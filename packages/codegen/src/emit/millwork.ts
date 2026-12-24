@@ -1,6 +1,13 @@
 // The Millwork emitter: a shape or value class for each object that is not an entity.
 import { DATE_CODECS } from '../codecs.js'
-import { ContractError, objectsOf, type Field, type ObjectType, type TypeRef } from '../ir.js'
+import {
+  ContractError,
+  objectsOf,
+  type Field,
+  type NamedType,
+  type ObjectType,
+  type TypeRef,
+} from '../ir.js'
 import { camel, key } from '../names.js'
 import {
   CORE_CODECS,
@@ -54,14 +61,24 @@ export function ordered(ctx: Context, objects: ObjectType[]): ObjectType[] {
   return out
 }
 
-/** A codec as a value expression, for `arrayOf`. */
-function codecValue(
-  ctx: Context,
-  type: TypeRef,
-  owner: string,
-  field: Field,
-  imports: Imports,
-): string {
+/** What the decorator of one field needs. */
+interface Decorated {
+  readonly ctx: Context
+  readonly owner: string
+  readonly field: Field
+  readonly imports: Imports
+  /** The classes that the module declares before this one. */
+  readonly declared: ReadonlySet<string>
+}
+
+/** The first argument of a decorator, and the options that come with it. */
+interface Reference {
+  readonly ref?: string
+  readonly options?: Readonly<Record<string, unknown>>
+}
+
+/** The enum or codec of a list member as a value expression, for `arrayOf`. */
+function memberCodec({ ctx, owner, field, imports }: Decorated, type: TypeRef): string {
   const target = enumOf(ctx, type)
   if (target) {
     imports.value(local('enums'), `${camel(target.name)}Codec`)
@@ -81,6 +98,51 @@ function codecValue(
   )
 }
 
+/** A class by its name, or by its registered type when the module declares it later. */
+function classRef({ ctx, declared }: Decorated, name: string): string {
+  const target = objectOf(ctx, name)!
+  return declared.has(name) ? name : `'${structureType(target)}'`
+}
+
+/** The reference of a union, a shape or a value. An enum and an entity give `undefined`. */
+function shapeRef(at: Decorated, target: NamedType | undefined): Reference | undefined {
+  if (target?.kind === 'union') {
+    const classes = Object.entries(target.members).map(
+      ([value, name]) => `${key(value)}: ${classRef(at, name)}`,
+    )
+    return {
+      ref: `{ ${classes.join(', ')} }`,
+      options: { discriminator: target.discriminator },
+    }
+  }
+  if (target?.kind !== 'object' || target.classified === 'entity') return undefined
+  return { ref: classRef(at, target.name) }
+}
+
+function codecReference({ ctx, owner, field }: Decorated): Reference {
+  const codec = fieldCodec(ctx, owner, field)
+  return codec ? { ref: literal(codec.name), options: codec.options } : {}
+}
+
+function listReference(at: Decorated, of: TypeRef): Reference {
+  const target = of.kind === 'ref' ? at.ctx.contract.types.get(of.name) : undefined
+  const shape = shapeRef(at, target)
+  if (shape) return { ref: shape.ref, options: { ...shape.options, array: true } }
+  const codec = fieldCodec(at.ctx, at.owner, at.field)
+  if (target?.kind !== 'enum' && (of.kind !== 'scalar' || !codec)) return {}
+  at.imports.value('@millwork-ts/core', 'arrayOf')
+  return { ref: `arrayOf(${memberCodec(at, of)})`, options: codec?.options }
+}
+
+function reference(at: Decorated): Reference {
+  const { type } = at.field
+  if (type.kind === 'array') return listReference(at, type.of)
+  if (type.kind === 'scalar') return codecReference(at)
+  const target = at.ctx.contract.types.get(type.name)
+  if (target?.kind === 'enum') return { ref: `'${enumCodecName(target)}'` }
+  return shapeRef(at, target) ?? {}
+}
+
 /** The `@field(...)` decorator of one field. */
 export function decorator(
   ctx: Context,
@@ -89,51 +151,32 @@ export function decorator(
   imports: Imports,
   declared: ReadonlySet<string>,
 ): string {
-  const options: Record<string, unknown> = {}
-  if (field.optional || field.nullable) options['optional'] = true
-  let ref: string | undefined
-  const classRef = (name: string): string => {
-    const target = objectOf(ctx, name)!
-    return declared.has(name) ? name : `'${structureType(target)}'`
+  const { ref, options: own } = reference({ ctx, owner, field, imports, declared })
+  const options = {
+    ...(field.optional || field.nullable ? { optional: true } : {}),
+    ...own,
+    ...(field.rules ? { rules: field.rules } : {}),
   }
-  const single = (type: TypeRef): string | undefined => {
-    if (type.kind === 'scalar') {
-      const codec = fieldCodec(ctx, owner, field)
-      if (!codec) return undefined
-      Object.assign(options, codec.options)
-      return literal(codec.name)
-    }
-    if (type.kind !== 'ref') return undefined
-    const target = ctx.contract.types.get(type.name)
-    if (target?.kind === 'enum') return `'${enumCodecName(target)}'`
-    if (target?.kind === 'union') {
-      options['discriminator'] = target.discriminator
-      return `{ ${Object.entries(target.members)
-        .map(([value, name]) => `${key(value)}: ${classRef(name)}`)
-        .join(', ')} }`
-    }
-    if (target?.kind === 'object' && target.classified !== 'entity') return classRef(target.name)
-    return undefined
-  }
-  if (field.type.kind === 'array') {
-    const of = field.type.of
-    const target = of.kind === 'ref' ? ctx.contract.types.get(of.name) : undefined
-    if ((target?.kind === 'object' && target.classified !== 'entity') || target?.kind === 'union') {
-      ref = single(of)
-      options['array'] = true
-    } else if (target?.kind === 'enum' || (of.kind === 'scalar' && fieldCodec(ctx, owner, field))) {
-      imports.value('@millwork-ts/core', 'arrayOf')
-      ref = `arrayOf(${codecValue(ctx, of, owner, field, imports)})`
-      const codec = fieldCodec(ctx, owner, field)
-      if (codec?.options) Object.assign(options, codec.options)
-    }
-  } else {
-    ref = single(field.type)
-  }
-  if (field.rules) options['rules'] = field.rules
-  const hasOptions = Object.keys(options).length > 0
-  if (!ref && !hasOptions) return '@field'
-  return `@field(${ref ?? 'undefined'}${hasOptions ? `, ${literal(options)}` : ''})`
+  if (Object.keys(options).length > 0) return `@field(${ref ?? 'undefined'}, ${literal(options)})`
+  return ref ? `@field(${ref})` : '@field'
+}
+
+/** The description and the declaration of one field. */
+function fieldSource(
+  ctx: Context,
+  object: ObjectType,
+  field: Field,
+  { imports, declared }: Pick<Decorated, 'imports' | 'declared'>,
+): string[] {
+  const type = valueType(ctx, object.name, field, imports, 'structures')
+  const head = `  ${decorator(ctx, object.name, field, imports, declared)}`
+  const mark = field.optional || field.nullable ? '' : '!'
+  return [
+    ...(field.description ? [`  /** ${comment(field.description)} */`] : []),
+    legacyDecorators(ctx)
+      ? `${head} declare ${key(field.name)}: ${type}`
+      : `${head} accessor ${key(field.name)}${mark}: ${type}`,
+  ]
 }
 
 function classSource(
@@ -149,17 +192,8 @@ function classSource(
     `export class ${object.name} extends ${base} {`,
     `  static override type = '${structureType(object)}'`,
   ]
-  for (const field of object.fields) {
-    const type = valueType(ctx, object.name, field, imports, 'structures')
-    const optional = field.optional || field.nullable
-    if (field.description) lines.push(`  /** ${comment(field.description)} */`)
-    const head = `  ${decorator(ctx, object.name, field, imports, declared)}`
-    lines.push(
-      legacyDecorators(ctx)
-        ? `${head} declare ${key(field.name)}: ${type}`
-        : `${head} accessor ${key(field.name)}${optional ? '' : '!'}: ${type}`,
-    )
-  }
+  for (const field of object.fields)
+    lines.push(...fieldSource(ctx, object, field, { imports, declared }))
   lines.push('}')
   declared.add(object.name)
   return lines.join('\n')

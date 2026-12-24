@@ -3,7 +3,7 @@
 import type { ObjectType, Operation, TypeRef } from '../ir.js'
 import { camel, key } from '../names.js'
 import type { GraphqlDocument } from '../read/graphql.js'
-import { legacyDecorators, local, objectOf, type Context } from './context.js'
+import { entityOf, legacyDecorators, local, objectOf, type Context } from './context.js'
 import { factoryName, stateKey } from './harnessed.js'
 import { Imports, literal, module } from './source.js'
 import { wireName } from './wire.js'
@@ -78,12 +78,6 @@ function documentOf(ctx: Context, op: Operation): string {
   return `${head} { ${call}${sel ? ` ${sel}` : ''} }`
 }
 
-function entityOf(ctx: Context, type: TypeRef | undefined): ObjectType | undefined {
-  const inner = type?.kind === 'array' ? type.of : type
-  const target = inner?.kind === 'ref' ? objectOf(ctx, inner.name) : undefined
-  return target?.classified === 'entity' ? target : undefined
-}
-
 export function emitGraphqlRequests(ctx: Context): string | undefined {
   const ops = ctx.contract.operations.filter(op => op.graphql)
   if (ops.length === 0) return undefined
@@ -128,38 +122,69 @@ export function emitGraphqlRequests(ctx: Context): string | undefined {
   ])
 }
 
+/** The resolver of a mutation: it adds a record to the state. */
+function createResolver(name: string, op: Operation, entity: ObjectType): string {
+  const list = `state.${stateKey(entity)}`
+  const input = op.params[0]
+  return [
+    `    ${name}: (${input ? 'args: Record<string, unknown>' : ''}) => {`,
+    `      const record = { ...${factoryName(entity.name)}.build(), ...(${input ? `args['${input}']` : '{}'} as object), id: String(${list}.length + 1) }`,
+    `      ${list}.push(record)`,
+    '      return record',
+    '    },',
+  ].join('\n')
+}
+
+function entityResolver(name: string, op: Operation, entity: ObjectType): string {
+  if (op.graphql!.root === 'Mutation') return createResolver(name, op, entity)
+  const list = `state.${stateKey(entity)}`
+  if (op.response?.kind === 'array') return `    ${name}: () => ${list},`
+  if (op.params.includes('id')) {
+    return `    ${name}: ({ id }: { id: string }) => ${list}.find(item => String(item.id) === id) ?? null,`
+  }
+  return `    ${name}: () => ${factoryName(entity.name)}.build(),`
+}
+
 /** The resolver of one root field, over the mock state. */
 function resolver(ctx: Context, op: Operation): string {
-  const entity = entityOf(ctx, op.response)
-  const many = op.response?.kind === 'array'
   const name = key(op.id)
-  const root = op.graphql!.root
-  if (entity) {
-    const list = `state.${stateKey(entity)}`
-    if (root === 'Query' && many) return `    ${name}: () => ${list},`
-    if (root === 'Query' && op.params.includes('id')) {
-      return `    ${name}: ({ id }: { id: string }) => ${list}.find(item => String(item.id) === id) ?? null,`
-    }
-    if (root === 'Mutation') {
-      const input = op.params[0]
-      return [
-        `    ${name}: (${input ? 'args: Record<string, unknown>' : ''}) => {`,
-        `      const record = { ...${factoryName(entity.name)}.build(), ...(${input ? `args['${input}']` : '{}'} as object), id: String(${list}.length + 1) }`,
-        `      ${list}.push(record)`,
-        '      return record',
-        '    },',
-      ].join('\n')
-    }
-    return `    ${name}: () => ${many ? list : `${factoryName(entity.name)}.build()`},`
-  }
+  const entity = entityOf(ctx, op.response)
+  if (entity) return entityResolver(name, op, entity)
   const inner = op.response?.kind === 'array' ? op.response.of : op.response
   const object = inner?.kind === 'ref' ? objectOf(ctx, inner.name) : undefined
-  if (object) {
-    const build = `${factoryName(object.name)}.build()`
-    return `    ${name}: () => ${many ? `[${build}]` : build},`
-  }
-  return `    ${name}: () => null,`
+  if (!object) return `    ${name}: () => null,`
+  const build = `${factoryName(object.name)}.build()`
+  return `    ${name}: () => ${op.response?.kind === 'array' ? `[${build}]` : build},`
 }
+
+/** The body of the handler of each GraphQL request. */
+const RUN = [
+  '    const { query, variables } = body as { query: string; variables?: Record<string, unknown> }',
+  '    const root = rootValue(state)',
+  '    return json(await graphql({ schema, source: query, variableValues: variables, rootValue: root }))',
+]
+
+const legacyHarness = (base: string) => [
+  '/** One handler that runs each GraphQL request against the schema, over the mock state. */',
+  'export const harnesses = [',
+  `  http.post(${literal(`${base}/graphql`)}, async ({ body, state }: MockRequest<Record<string, string>, MockState>) => {`,
+  ...RUN.map(line => `  ${line}`),
+  '  }),',
+  ']',
+]
+
+const classHarness = (base: string) => [
+  '/** Runs each GraphQL request against the schema, with the mock state as the root value. */',
+  `@Api({ base: ${literal(base)} })`,
+  'export class GraphqlApi extends ApiHarness<MockState> {',
+  "  @Post('/graphql') async execute({ body, state }: MockRequest<Record<string, string>, MockState>) {",
+  ...RUN,
+  '  }',
+  '}',
+  '',
+  '/** Each API harness: `await api.use(...harnesses)`. */',
+  'export const harnesses = [GraphqlApi] as const',
+]
 
 /** The GraphQL part of the mocks module: the SDL, the root value and an API harness. */
 export function graphqlMockBody(ctx: Context, imports: Imports): string[] {
@@ -171,32 +196,6 @@ export function graphqlMockBody(ctx: Context, imports: Imports): string[] {
   const sdl = (ctx.contract.document as GraphqlDocument).sdl
   const ops = ctx.contract.operations.filter(op => op.graphql)
   const base = ctx.config.baseUrl ?? ''
-  const run = [
-    '    const { query, variables } = body as { query: string; variables?: Record<string, unknown> }',
-    '    const root = rootValue(state)',
-    '    return json(await graphql({ schema, source: query, variableValues: variables, rootValue: root }))',
-  ]
-  const harness = legacy
-    ? [
-        '/** One handler that runs each GraphQL request against the schema, over the mock state. */',
-        'export const harnesses = [',
-        `  http.post(${literal(`${base}/graphql`)}, async ({ body, state }: MockRequest<Record<string, string>, MockState>) => {`,
-        ...run.map(line => `  ${line}`),
-        '  }),',
-        ']',
-      ]
-    : [
-        '/** Runs each GraphQL request against the schema, with the mock state as the root value. */',
-        `@Api({ base: ${literal(base)} })`,
-        'export class GraphqlApi extends ApiHarness<MockState> {',
-        "  @Post('/graphql') async execute({ body, state }: MockRequest<Record<string, string>, MockState>) {",
-        ...run,
-        '  }',
-        '}',
-        '',
-        '/** Each API harness: `await api.use(...harnesses)`. */',
-        'export const harnesses = [GraphqlApi] as const',
-      ]
   return [
     [
       '/** The GraphQL schema of the contract, for `graphqlSchema(sdl)` from `@harnessed-ts/mock/graphql`. */',
@@ -212,6 +211,6 @@ export function graphqlMockBody(ctx: Context, imports: Imports): string[] {
       '  }',
       '}',
     ].join('\n'),
-    harness.join('\n'),
+    (legacy ? legacyHarness(base) : classHarness(base)).join('\n'),
   ]
 }
