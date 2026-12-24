@@ -55,6 +55,7 @@ conformance(rrule, {
     'FREQ=WEEKLY;BYDAY=XX',
     'FREQ=DAILY;COUNT=abc',
     'FREQ=DAILY;BYHOUR=zz',
+    'FREQ=DAILY;BYEASTER=abc',
     'RRULE:',
     5,
   ],
@@ -95,6 +96,47 @@ describe('rules that are expensive to iterate', () => {
       expect(rrule.hydrate('RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29')).toBeInstanceOf(RRule)
       expect(rrule.hydrate('RRULE:FREQ=YEARLY;BYMONTH=2,3;BYMONTHDAY=31')).toBeInstanceOf(RRule)
       expect(rrule.hydrate('RRULE:FREQ=YEARLY;BYMONTHDAY=-31')).toBeInstanceOf(RRule)
+    } finally {
+      onInvalid(undefined)
+    }
+  })
+
+  test('an EXRULE line obeys the same rules as an RRULE line', () => {
+    const report = vi.fn()
+    onInvalid(report)
+    try {
+      const set = (exrule: string) => `DTSTART:20240101T000000Z\nRRULE:FREQ=DAILY\nEXRULE:${exrule}`
+      expect(rrule.hydrate(set('FREQ=SECONDLY'))).toBeUndefined()
+      expect(rrule.hydrate(set('FREQ=MINUTELY;BYMONTH=2;BYMONTHDAY=30'))).toBeUndefined()
+      expect(rrule.hydrate(set('FREQ=DAILY;COUNT=abc'))).toBeUndefined()
+      expect(report).toHaveBeenCalledTimes(3)
+      expect(rrule.hydrate(set('FREQ=SECONDLY'), { allowSecondly: true })).toBeInstanceOf(RRuleSet)
+      expect(rrule.hydrate(set('FREQ=WEEKLY'))).toBeInstanceOf(RRuleSet)
+    } finally {
+      onInvalid(undefined)
+    }
+  })
+
+  test('an INTERVAL below 1 is bad input', () => {
+    const report = vi.fn()
+    onInvalid(report)
+    try {
+      expect(rrule.hydrate('RRULE:FREQ=DAILY;INTERVAL=-1')).toBeUndefined()
+      expect(rrule.hydrate('RRULE:FREQ=DAILY;INTERVAL=0')).toBeUndefined()
+      expect(report).toHaveBeenCalledTimes(2)
+      expect(rrule.hydrate('RRULE:FREQ=DAILY;INTERVAL=1')).toBeInstanceOf(RRule)
+    } finally {
+      onInvalid(undefined)
+    }
+  })
+
+  test('BYMONTHDAY=0 is bad input, because no month has a day 0', () => {
+    const report = vi.fn()
+    onInvalid(report)
+    try {
+      expect(rrule.hydrate('RRULE:FREQ=MINUTELY;BYMONTHDAY=0')).toBeUndefined()
+      expect(report).toHaveBeenCalledTimes(1)
+      expect(rrule.hydrate('RRULE:FREQ=MONTHLY;BYMONTHDAY=0,1')).toBeInstanceOf(RRule)
     } finally {
       onInvalid(undefined)
     }

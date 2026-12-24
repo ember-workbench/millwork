@@ -50,7 +50,9 @@ example, `FREQ=MINUTELY;BYMONTH=2;BYMONTHDAY=30` blocks for about 20 seconds.
 
 - `FREQ=SECONDLY` is bad input by default. Set `allowSecondly: true` only for rules that you
   trust.
+- An `INTERVAL` below 1 is bad input. rrule never stops with a negative interval.
 - A `BYMONTHDAY` that no month of `BYMONTH` has is bad input, at each frequency.
+- An `EXRULE` obeys the same rules as an `RRULE`.
 - Other rules with no dates are possible (for example, `BYYEARDAY` and `BYMONTH` that do not
   meet). Do not iterate a rule from a user that you do not trust without a limit: give
   `between()` a short range, or use `COUNT` or `UNTIL`.
