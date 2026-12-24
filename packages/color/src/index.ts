@@ -34,6 +34,8 @@ export type ColorRaw = string | RgbObject
 // Half of one 8-bit step: a hex round trip stays equal, and the next hex color is not equal.
 const TOLERANCE = 0.5 / 255 + 1e-9
 
+const CHANNELS = ['r', 'g', 'b'] as const
+
 const toRgb = converter('rgb')
 const toOklch = converter('oklch')
 
@@ -52,7 +54,8 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
   equals(a, b) {
     const x = toRgb(a)
     const y = toRgb(b)
-    return near(x.r, y.r) && near(x.g, y.g) && near(x.b, y.b) && near(x.alpha ?? 1, y.alpha ?? 1)
+    // culori leaves out a channel that is `none`. The written forms have 0 there.
+    return CHANNELS.every(key => near(x[key] ?? 0, y[key] ?? 0)) && near(alphaOf(x), alphaOf(y))
   },
   parse(raw) {
     if (isString(raw)) {
@@ -75,13 +78,17 @@ export const color = defineCodec<ColorRaw, Color, ColorOptions | undefined>({
       case 'oklch':
         return formatCss(toOklch(value))
       default:
-        return (toRgb(value).alpha ?? 1) < 1 ? formatHex8(value) : formatHex(value)
+        return alphaOf(toRgb(value)) < 1 ? formatHex8(value) : formatHex(value)
     }
   },
 })
 
 /** Each codec in this package, keyed by its name. */
 export const codecs = Object.freeze({ color })
+
+function alphaOf(value: Color): number {
+  return value.alpha ?? 1
+}
 
 function near(a: number, b: number): boolean {
   return Math.abs(a - b) <= TOLERANCE
