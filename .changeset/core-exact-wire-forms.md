@@ -9,5 +9,5 @@ Core has eight fixes.
 - `latlng`: the `string` wire has no exponent, so the codec can read it again.
 - `mime-type` and `parseRfc9557` keep a parameter or an annotation with the name `__proto__`.
 - `parseIsoDuration`: a unit that is not a safe integer is bad input.
-- `multipleOf` in the field rules is exact: 19.99 is a multiple of 0.01.
+- `multipleOf` in the field rules accepts each decimal multiple: 19.99 is a multiple of 0.01.
 - `ShapeArray.move` from an index that has no member changes nothing.

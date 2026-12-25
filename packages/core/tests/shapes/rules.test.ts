@@ -87,6 +87,22 @@ test('multipleOf is exact for decimal numbers', () => {
   for (const price of [1.005, 1e-7]) expect(issues(price), String(price)).toBe(1)
 })
 
+test('multipleOf accepts a number that code calculated from the limit', () => {
+  for (const [multipleOf, n] of [
+    [0.1, 0.1 * 7],
+    [1.1, 1.1 * 3],
+    [0.01, 0.01 * 35],
+  ] as const) {
+    const Calculated = shape({
+      type: `rules-calculated-${multipleOf}`,
+      fields: [{ name: 'n', rules: { multipleOf } }],
+    })
+    expect(shapeSchema(Calculated)['~standard'].validate({ n }), String(n)).not.toHaveProperty(
+      'issues',
+    )
+  }
+})
+
 test('multipleOf with a limit that is not a usable number gives no error', () => {
   const at = (multipleOf: number) => {
     const Odd = shape({

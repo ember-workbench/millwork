@@ -1270,9 +1270,11 @@ function check(spec: Spec, raw: unknown, path: Path): Issue[] {
 
 type RuleName = keyof FieldRules
 
-// Exact: `19.99 / 0.01` is 1998.9999999999998 in floats.
+// The float division accepts a calculated number: `0.1 * 7` is 0.7000000000000001. The exact
+// division accepts a decimal: `19.99 / 0.01` is 1998.9999999999998 in floats.
 function isMultiple(raw: number, of: number): boolean {
-  if (!Number.isFinite(raw) || !Number.isFinite(of) || of === 0) return Number.isInteger(raw / of)
+  if (Number.isInteger(raw / of)) return true
+  if (!Number.isFinite(raw) || !Number.isFinite(of) || of === 0) return false
   const a = numberToParts(raw)
   const b = numberToParts(of)
   const scale = Math.max(a.scale, b.scale)
