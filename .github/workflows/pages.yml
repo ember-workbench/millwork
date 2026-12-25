@@ -59,7 +59,12 @@ jobs:
             # import what the tag does not have. Remove those files first.
             git diff --name-only --diff-filter=A -z "$tag" HEAD -- ':(glob)packages/*/src/**' |
               xargs -0 rm -f
-            git checkout "$tag" -- ':(glob)packages/*/src/**'
+            # Remove src first: a file that is new since the release does not match the old files.
+          for src in packages/*/src; do
+            git cat-file -e "$tag:$src" 2>/dev/null || continue
+            rm -rf "$src"
+            git checkout "$tag" -- "$src"
+          done
           else
             echo "No v* tag yet: the API reference comes from the current commit."
             tag=$(git rev-parse HEAD)
