@@ -173,6 +173,22 @@ export class ContractError extends Error {
   }
 }
 
+/** The members of an enum. Two members cannot have one name: the enum class has a static for each. */
+export function enumMembers(name: string, members: EnumMember[], source: Source): EnumMember[] {
+  const values = new Map<string, string>()
+  for (const member of members) {
+    const other = values.get(member.name)
+    if (other !== undefined && other !== member.value) {
+      throw new ContractError(
+        `the values "${other}" and "${member.value}" of the enum ${name} give the same member name ${member.name}; in OpenAPI and JSON Schema, "x-enum-varnames" gives the names`,
+        source,
+      )
+    }
+    values.set(member.name, member.value)
+  }
+  return members
+}
+
 export function objectsOf(contract: Contract): ObjectType[] {
   return [...contract.types.values()].filter((t): t is ObjectType => t.kind === 'object')
 }

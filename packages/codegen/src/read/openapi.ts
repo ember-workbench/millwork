@@ -2,14 +2,33 @@
 // reads the schemas; this reader adds the operations.
 import is from '@sindresorhus/is'
 
-import { ContractError, type Contract, type Operation } from '../ir.js'
-import { pascal } from '../names.js'
+import { ContractError, type Contract, type Operation, type Source } from '../ir.js'
+import { camel, pascal } from '../names.js'
 import { child, localResolver, parseDocument, SchemaWalker, type Schema } from './schema.js'
 
 export { parseDocument, type Schema } from './schema.js'
 
 const SCHEMA_PREFIX = '#/components/schemas/'
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
+
+/** A path parameter as a name that a route pattern and generated code can use: `order-id` is `orderId`. */
+function paramName(name: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : camel(name)
+}
+
+const PATH_PARAMETER = /\{([^}]+)\}/g
+
+/** The group of an operation: its first tag, else the first part of its path. */
+function groupOf(path: string, op: Schema): string {
+  const tags = op['tags']
+  return is.array(tags) && is.string(tags[0]) ? tags[0] : (path.split('/')[1] ?? 'api')
+}
+
+/** The first 2xx response of an operation, with its status. */
+function successOf(op: Schema): [string, unknown] {
+  const responses = (op['responses'] as Schema | undefined) ?? {}
+  return Object.entries(responses).find(([code]) => /^2\d\d$/.test(code)) ?? ['200', {}]
+}
 
 /** The state of one read. */
 export class OpenApiReader extends SchemaWalker {
@@ -27,6 +46,20 @@ export class OpenApiReader extends SchemaWalker {
     this.readOperations()
   }
 
+  /** A request body or a response, or the one that its `$ref` names. That one can be a `$ref` too. */
+  target(node: unknown, at: Source): Schema | undefined {
+    if (!is.plainObject(node)) return undefined
+    let schema = node as Schema
+    const seen = new Set<string>()
+    while (is.string(schema['$ref'])) {
+      const ref = schema['$ref']
+      if (seen.has(ref)) throw new ContractError(`$ref names itself: ${ref}`, at)
+      seen.add(ref)
+      schema = this.resolve(ref, at).schema
+    }
+    return schema
+  }
+
   /** The JSON schema of the first JSON media type in a `content` map. */
   jsonContent(content: unknown): Schema | undefined {
     if (!is.plainObject(content)) return undefined
@@ -42,42 +75,31 @@ export class OpenApiReader extends SchemaWalker {
     for (const [path, item] of Object.entries(paths)) {
       for (const method of METHODS) {
         const op = item[method] as Schema | undefined
-        if (!is.plainObject(op)) continue
-        const pointer = `/paths/${path.replaceAll('~', '~0').replaceAll('/', '~1')}/${method}`
-        const id = is.string(op['operationId']) ? op['operationId'] : `${method}${pascal(path)}`
-        const tags = op['tags']
-        const group = is.array(tags) && is.string(tags[0]) ? tags[0] : (path.split('/')[1] ?? 'api')
-        const at = this.source(pointer)
-        const params = [...path.matchAll(/\{([^}]+)\}/g)].map(match => match[1]!)
-        const body = this.jsonContent((op['requestBody'] as Schema | undefined)?.['content'])
-        const responses = (op['responses'] as Record<string, Schema> | undefined) ?? {}
-        const [status, response] = Object.entries(responses).find(([code]) =>
-          /^2\d\d$/.test(code),
-        ) ?? ['200', {}]
-        const responseSchema = this.jsonContent(response['content'])
-        this.operations.push({
-          id,
-          method: method.toUpperCase() as Operation['method'],
-          path: path.replace(/\{([^}]+)\}/g, ':$1'),
-          group,
-          params,
-          status: Number(status),
-          ...(body
-            ? { requestBody: this.typeOf(body, pascal(id), 'body', child(at, '/requestBody')) }
-            : {}),
-          ...(responseSchema
-            ? {
-                response: this.typeOf(
-                  responseSchema,
-                  pascal(id),
-                  'response',
-                  child(at, `/responses/${status}`),
-                ),
-              }
-            : {}),
-          source: at,
-        })
+        if (is.plainObject(op)) this.operations.push(this.readOperation(path, method, op))
       }
+    }
+  }
+
+  readOperation(path: string, method: (typeof METHODS)[number], op: Schema): Operation {
+    const at = this.source(`/paths/${path.replaceAll('~', '~0').replaceAll('/', '~1')}/${method}`)
+    const id = is.string(op['operationId']) ? op['operationId'] : `${method}${pascal(path)}`
+    const body = this.jsonContent(this.target(op['requestBody'], at)?.['content'])
+    const [status, response] = successOf(op)
+    const responseSchema = this.jsonContent(this.target(response, at)?.['content'])
+    const typeOf = (schema: Schema, name: string, part: string) =>
+      this.typeOf(schema, pascal(id), name, child(at, part))
+    return {
+      id,
+      method: method.toUpperCase() as Operation['method'],
+      path: path.replace(PATH_PARAMETER, (_, name: string) => `:${paramName(name)}`),
+      group: groupOf(path, op),
+      params: [...path.matchAll(PATH_PARAMETER)].map(match => paramName(match[1]!)),
+      status: Number(status),
+      ...(body ? { requestBody: typeOf(body, 'body', '/requestBody') } : {}),
+      ...(responseSchema
+        ? { response: typeOf(responseSchema, 'response', `/responses/${status}`) }
+        : {}),
+      source: at,
     }
   }
 }

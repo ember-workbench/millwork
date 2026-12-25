@@ -18,18 +18,26 @@ function returned(contract: Contract): Set<string> {
   return names
 }
 
-function decide(
-  object: ObjectType,
-  config: Pick<Config, 'classify'>,
-  top: Set<string>,
-): Pick<ObjectType, 'classified' | 'rule'> {
-  const marked = config.classify?.[object.name]
-  if (marked) return { classified: marked, rule: 'mark: config' }
-  if (object.hints.mark) return { classified: object.hints.mark, rule: 'mark: contract' }
-  if (object.hints.entity === 'jsonapi')
-    return { classified: 'entity', rule: 'entity: JSON:API resource' }
-  if (object.hints.entity === 'graphql') return { classified: 'entity', rule: 'entity: GraphQL ID' }
-  if (object.fields.some(f => f.name === 'id') && top.has(object.name)) {
+type Decision = Pick<ObjectType, 'classified' | 'rule'>
+
+const ENTITY_HINTS: ReadonlyMap<ObjectType['hints']['entity'], string> = new Map([
+  ['jsonapi', 'entity: JSON:API resource'],
+  ['graphql', 'entity: GraphQL ID'],
+])
+
+/** The decision of a mark in the config or in the contract, or `undefined`. */
+function marked(object: ObjectType, config: Pick<Config, 'classify'>): Decision | undefined {
+  const own = config.classify?.[object.name]
+  if (own) return { classified: own, rule: 'mark: config' }
+  return object.hints.mark ? { classified: object.hints.mark, rule: 'mark: contract' } : undefined
+}
+
+function decide(object: ObjectType, config: Pick<Config, 'classify'>, top: Set<string>): Decision {
+  const mark = marked(object, config)
+  if (mark) return mark
+  const hint = ENTITY_HINTS.get(object.hints.entity)
+  if (hint) return { classified: 'entity', rule: hint }
+  if (top.has(object.name) && object.fields.some(f => f.name === 'id')) {
     return { classified: 'entity', rule: 'entity: response id' }
   }
   if (object.fields.length > 0 && object.fields.every(f => f.readOnly)) {
@@ -46,33 +54,38 @@ export function entityTarget(contract: Contract, type: TypeRef): string | undefi
   return target?.kind === 'object' && target.classified === 'entity' ? target.name : undefined
 }
 
+/** Links each field of an entity that holds an entity. */
+function linkRelations(contract: Contract, entity: ObjectType): void {
+  for (const field of entity.fields) {
+    const target = field.relation?.target ?? entityTarget(contract, field.type)
+    if (!target) continue
+    field.relation = {
+      kind: field.type.kind === 'array' ? 'hasMany' : 'belongsTo',
+      target,
+      inverse: null,
+    }
+  }
+}
+
+/** Sets an inverse only when exactly one field on each side links the pair. */
+function linkInverses(contract: Contract, entity: ObjectType): void {
+  for (const field of entity.fields) {
+    if (!field.relation) continue
+    const target = contract.types.get(field.relation.target) as ObjectType
+    const back = target.fields.filter(f => f.relation?.target === entity.name)
+    const forward = entity.fields.filter(f => f.relation?.target === target.name)
+    if (back.length === 1 && forward.length === 1 && target !== entity) {
+      field.relation.inverse = back[0]!.name
+    }
+  }
+}
+
 /** Classifies each object and links the relations between entities. It changes `contract`. */
 export function classify(contract: Contract, config: Pick<Config, 'classify'> = {}): Contract {
   const top = returned(contract)
   for (const object of objectsOf(contract)) Object.assign(object, decide(object, config, top))
   const entities = objectsOf(contract).filter(o => o.classified === 'entity')
-  for (const entity of entities) {
-    for (const field of entity.fields) {
-      const target = field.relation?.target ?? entityTarget(contract, field.type)
-      if (!target) continue
-      field.relation = {
-        kind: field.type.kind === 'array' ? 'hasMany' : 'belongsTo',
-        target,
-        inverse: null,
-      }
-    }
-  }
-  // An inverse is set only when exactly one field on each side links the pair.
-  for (const entity of entities) {
-    for (const field of entity.fields) {
-      if (!field.relation) continue
-      const target = contract.types.get(field.relation.target) as ObjectType
-      const back = target.fields.filter(f => f.relation?.target === entity.name)
-      const forward = entity.fields.filter(f => f.relation?.target === target.name)
-      if (back.length === 1 && forward.length === 1 && target !== entity) {
-        field.relation.inverse = back[0]!.name
-      }
-    }
-  }
+  entities.forEach(entity => linkRelations(contract, entity))
+  entities.forEach(entity => linkInverses(contract, entity))
   return contract
 }

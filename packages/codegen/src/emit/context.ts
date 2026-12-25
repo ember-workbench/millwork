@@ -10,9 +10,11 @@ import {
   type EnumType,
   type Field,
   type ObjectType,
+  type ScalarType,
   type TypeRef,
+  type UnionType,
 } from '../ir.js'
-import { camel, kebab } from '../names.js'
+import { camel, kebab, key } from '../names.js'
 import type { Imports } from './source.js'
 
 /** The codec names of `@millwork-ts/core`, from its `codecs` registry. */
@@ -112,6 +114,20 @@ export function objectOf(ctx: Context, name: string): ObjectType | undefined {
   return target?.kind === 'object' ? target : undefined
 }
 
+/** The entity of a type (`Order` or a list of `Order`), or `undefined`. */
+export function entityOf(ctx: Context, type: TypeRef | undefined): ObjectType | undefined {
+  const inner = type?.kind === 'array' ? type.of : type
+  const target = inner?.kind === 'ref' ? objectOf(ctx, inner.name) : undefined
+  return target?.classified === 'entity' ? target : undefined
+}
+
+/** The class map of a union as source: `{ card: Card, bank: Bank }`. It imports each class. */
+export function unionClasses(union: UnionType, imports: Imports): string {
+  Object.values(union.members).forEach(name => imports.value(local('structures'), name))
+  const entries = Object.entries(union.members).map(([value, name]) => `${key(value)}: ${name}`)
+  return `{ ${entries.join(', ')} }`
+}
+
 /** The registered codec name of an enum: `order-state`. */
 export function enumCodecName(type: EnumType): string {
   return kebab(type.name)
@@ -135,6 +151,66 @@ export function fieldCodec(ctx: Context, owner: string, field: Field): CodecRef 
   return inner.kind === 'scalar' ? inner.codec : undefined
 }
 
+/** The output file that has the class or the record type of a named type. */
+function typeFile(ctx: Context, name: string): keyof typeof FILES {
+  const target = ctx.contract.types.get(name)
+  if (target?.kind === 'enum') return 'enums'
+  return target?.kind === 'object' && target.classified === 'entity' ? 'schemas' : 'structures'
+}
+
+/** `true` for an object that becomes a shape or a value class. */
+function isStructure(ctx: Context, type: TypeRef): boolean {
+  const target = type.kind === 'ref' ? objectOf(ctx, type.name) : undefined
+  return target !== undefined && target.classified !== 'entity'
+}
+
+function shapeArray(of: string, imports: Imports): string {
+  imports.type('@millwork-ts/core', 'ShapeArray')
+  return `ShapeArray<${of}>`
+}
+
+/** The TypeScript type of a list: `string[]` or `(A | B)[]`. */
+export function listType(of: string): string {
+  return `${of.includes('|') ? `(${of})` : of}[]`
+}
+
+/** The TypeScript type of a JSON leaf. */
+export function jsonType(type: ScalarType): string {
+  return type.json === 'integer' ? 'number' : type.json
+}
+
+/** The place of a field type: its owner, its field and the module that uses it. */
+interface TypeSite {
+  readonly ctx: Context
+  readonly owner: string
+  readonly field: Field
+  readonly imports: Imports
+  readonly here: keyof typeof FILES
+}
+
+/** The class or the record type of a named type, with its import from another module. */
+function namedType({ ctx, imports, here }: TypeSite, name: string): string {
+  const file = typeFile(ctx, name)
+  if (file !== here) imports.type(local(file), name)
+  return name
+}
+
+/** The TypeScript type of a hydrated value. */
+function hydratedType(site: TypeSite, type: TypeRef): string {
+  const { ctx, imports } = site
+  if (type.kind === 'array') {
+    const of = hydratedType(site, type.of)
+    return isStructure(ctx, type.of) ? shapeArray(of, imports) : listType(of)
+  }
+  if (type.kind === 'scalar') {
+    const codec = fieldCodec(ctx, site.owner, site.field) ?? type.codec
+    return codec ? codecType(ctx, codec, imports, 'ValueOf') : jsonType(type)
+  }
+  const target = ctx.contract.types.get(type.name)
+  const names = target?.kind === 'union' ? Object.values(target.members) : [type.name]
+  return names.map(name => namedType(site, name)).join(' | ')
+}
+
 /** The TypeScript type of a hydrated field (on a shape or a record). */
 export function valueType(
   ctx: Context,
@@ -143,36 +219,6 @@ export function valueType(
   imports: Imports,
   here: keyof typeof FILES,
 ): string {
-  const use = (name: string): string => {
-    const target = ctx.contract.types.get(name)
-    const file: keyof typeof FILES =
-      target?.kind === 'enum'
-        ? 'enums'
-        : target?.kind === 'object' && target.classified === 'entity'
-          ? 'schemas'
-          : 'structures'
-    if (file !== here) imports.type(local(file), name)
-    return name
-  }
-  const inner = (type: TypeRef, top: boolean): string => {
-    if (type.kind === 'array') {
-      const of = inner(type.of, false)
-      const target = type.of.kind === 'ref' ? objectOf(ctx, type.of.name) : undefined
-      if (target && target.classified !== 'entity') {
-        imports.type('@millwork-ts/core', 'ShapeArray')
-        return `ShapeArray<${of}>`
-      }
-      return `${of.includes('|') ? `(${of})` : of}[]`
-    }
-    if (type.kind === 'scalar') {
-      const codec = top ? fieldCodec(ctx, owner, field) : type.codec
-      if (codec) return codecType(ctx, codec, imports, 'ValueOf')
-      return type.json === 'integer' ? 'number' : type.json
-    }
-    const target = ctx.contract.types.get(type.name)
-    if (target?.kind === 'union') return Object.values(target.members).map(use).join(' | ')
-    return use(type.name)
-  }
-  const base = inner(field.type, true)
+  const base = hydratedType({ ctx, owner, field, imports, here }, field.type)
   return field.optional || field.nullable ? `${base} | undefined` : base
 }

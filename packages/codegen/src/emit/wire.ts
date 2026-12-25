@@ -1,8 +1,8 @@
 // The wire types: the raw JSON of each object, for the mocks, the factories and the normalizers.
 import { enumsOf, objectsOf, type Field, type TypeRef } from '../ir.js'
 import { key } from '../names.js'
-import { codecType, fieldCodec, type Context } from './context.js'
-import { Imports, module } from './source.js'
+import { codecType, fieldCodec, jsonType, listType, type Context } from './context.js'
+import { Imports, literal, module } from './source.js'
 
 export function wireName(name: string): string {
   return `${name}Wire`
@@ -13,22 +13,18 @@ export function wireType(ctx: Context, owner: string, field: Field, imports: Imp
   if (field.relation && ctx.contract.kind === 'jsonapi') {
     return field.relation.kind === 'hasMany' ? 'string[]' : 'string'
   }
-  const inner = (type: TypeRef, top: boolean): string => {
-    if (type.kind === 'array') {
-      const of = inner(type.of, false)
-      return `${of.includes('|') ? `(${of})` : of}[]`
-    }
+  const inner = (type: TypeRef): string => {
+    if (type.kind === 'array') return listType(inner(type.of))
     if (type.kind === 'scalar') {
-      const codec = top ? fieldCodec(ctx, owner, field) : type.codec
-      if (codec) return codecType(ctx, codec, imports, 'RawOf')
-      return type.json === 'integer' ? 'number' : type.json
+      const codec = fieldCodec(ctx, owner, field) ?? type.codec
+      return codec ? codecType(ctx, codec, imports, 'RawOf') : jsonType(type)
     }
     const target = ctx.contract.types.get(type.name)
     if (target?.kind === 'enum') return `${target.name}Raw`
     if (target?.kind === 'union') return Object.values(target.members).map(wireName).join(' | ')
     return wireName(type.name)
   }
-  const base = inner(field.type, true)
+  const base = inner(field.type)
   return field.nullable ? `${base} | null` : base
 }
 
@@ -39,7 +35,9 @@ export function emitWire(ctx: Context): string | undefined {
   const imports = new Imports()
   const body: string[] = []
   for (const type of enums) {
-    body.push(`export type ${type.name}Raw = ${type.members.map(m => `'${m.value}'`).join(' | ')}`)
+    body.push(
+      `export type ${type.name}Raw = ${type.members.map(m => literal(m.value)).join(' | ')}`,
+    )
   }
   for (const object of objects) {
     body.push(

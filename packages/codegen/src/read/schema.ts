@@ -6,6 +6,7 @@ import { parse } from 'yaml'
 import { codecForFormat, moneyPattern } from '../codecs.js'
 import {
   ContractError,
+  enumMembers,
   type EnumType,
   type Field,
   type NamedType,
@@ -68,6 +69,86 @@ const RULE_KEYS: ReadonlyArray<keyof Rules> = [
   'maxItems',
 ]
 const MARKS: ReadonlySet<string> = new Set(['entity', 'shape', 'value'])
+
+/** The limit that each boolean flag of OpenAPI 3.0 changes. */
+const EXCLUSIVE = [
+  ['exclusiveMinimum', 'minimum'],
+  ['exclusiveMaximum', 'maximum'],
+] as const
+
+/** The rules of a schema. `minimum: 0` with `exclusiveMinimum: true` is `exclusiveMinimum: 0`. */
+function rulesOf(schema: Schema): Rules {
+  const rules: Schema = {}
+  for (const rule of RULE_KEYS) if (!is.undefined(schema[rule])) rules[rule] = schema[rule]
+  for (const [flag, limit] of EXCLUSIVE) {
+    if (!is.boolean(rules[flag])) continue
+    const exclusive = rules[flag] && !is.undefined(rules[limit])
+    delete rules[flag]
+    if (!exclusive) continue
+    rules[flag] = rules[limit]
+    delete rules[limit]
+  }
+  return rules as Rules
+}
+
+/** `true` when the value can be `null`: by `nullable`, by the `type` or by an option. */
+function isNullable(schema: Schema): boolean {
+  if (schema['nullable'] === true) return true
+  const type = schema['type']
+  if (is.array(type) && type.includes('null')) return true
+  const options = schema['oneOf'] ?? schema['anyOf']
+  return is.array(options) && (options as Schema[]).some(option => option['type'] === 'null')
+}
+
+/** The description of a schema, when it has one. */
+function descriptionOf(schema: Schema): { description?: string } {
+  return is.string(schema['description']) ? { description: schema['description'] } : {}
+}
+
+/** The properties of a schema, or an empty object. */
+function propertiesOf(schema: Schema): Record<string, Schema> {
+  const properties = schema['properties']
+  return is.plainObject(properties) ? (properties as Record<string, Schema>) : {}
+}
+
+/** The names in the `required` list of a schema. */
+function requiredOf(schema: Schema): readonly unknown[] {
+  return (schema['required'] as unknown[] | undefined) ?? []
+}
+
+/** The options of a `oneOf` or an `anyOf`. */
+function optionsOf(schema: Schema): readonly Schema[] | undefined {
+  const options = schema['oneOf'] ?? schema['anyOf']
+  return is.array(options) ? (options as Schema[]) : undefined
+}
+
+/** The first type of a schema that is not `null`. */
+function typeName(schema: Schema): unknown {
+  const type = schema['type']
+  return (is.array(type) ? type : [type]).find(name => name !== 'null')
+}
+
+const LEAVES: ReadonlySet<unknown> = new Set(['string', 'integer', 'number', 'boolean'])
+
+/** The leaf type of a schema, with the codec of its `format`. */
+function leafOf(schema: Schema): ScalarType {
+  const type = typeName(schema)
+  if (!LEAVES.has(type)) return { kind: 'scalar', json: 'unknown' }
+  const json = type as Exclude<ScalarType['json'], 'unknown'>
+  const codec = codecForFormat(json, is.string(schema['format']) ? schema['format'] : undefined)
+  return codec ? { kind: 'scalar', json, codec } : { kind: 'scalar', json }
+}
+
+/**
+ * What `typeOf` does next. `done` has the type. Each other kind needs a call that reads more of
+ * the contract, and `typeOf` makes that call: so a level of the contract needs no more stack.
+ */
+type Step =
+  | { readonly kind: 'done'; readonly type: TypeRef }
+  | { readonly kind: 'named'; readonly definition: Definition }
+  | { readonly kind: 'schema'; readonly to: Located }
+  | { readonly kind: 'array'; readonly items: Schema }
+  | { readonly kind: 'object' }
 
 /** Parses YAML or JSON text. */
 export function parseDocument(text: string, file: string): Schema {
@@ -186,15 +267,7 @@ export class SchemaWalker {
   /** Reads one named schema. A scalar alias or the money pattern gives no named type. */
   readNamed(name: string, named: Schema, at: Source): void {
     const typeName = this.typeName(name, named)
-    const existing = this.types.get(typeName)
-    if (existing && existing.source.file !== at.file) {
-      const first = `${existing.source.file}#${existing.source.pointer}`
-      throw new ContractError(
-        `two files give the type name ${typeName}: ${first} and ${at.file}#${at.pointer}; give one an "x-millwork-name"`,
-        at,
-      )
-    }
-    if (existing) return
+    if (this.isRead(typeName, at)) return
     const schema = this.view(named)
     const union = this.unionOf(schema, at)
     if (this.isEnum(schema)) {
@@ -204,6 +277,19 @@ export class SchemaWalker {
     } else if (this.isObject(schema) && !this.codecOf(schema)) {
       this.addObject(typeName, schema, at)
     }
+  }
+
+  /** `true` when the types have the name. A name from two files stops the run. */
+  private isRead(typeName: string, at: Source): boolean {
+    const existing = this.types.get(typeName)
+    if (existing && existing.source.file !== at.file) {
+      const first = `${existing.source.file}#${existing.source.pointer}`
+      throw new ContractError(
+        `two files give the type name ${typeName}: ${first} and ${at.file}#${at.pointer}; give one an "x-millwork-name"`,
+        at,
+      )
+    }
+    return !!existing
   }
 
   isEnum(schema: Schema): boolean {
@@ -242,19 +328,21 @@ export class SchemaWalker {
       if (!member?.schema) return undefined
       flats.push(this.flatten(this.view(member.schema), member.source))
     }
-    const first = flats[0]!['properties']
-    for (const property of is.plainObject(first) ? Object.keys(first) : []) {
-      const values = flats.map(flat =>
-        ((flat['required'] as unknown[] | undefined) ?? []).includes(property)
-          ? this.constantOf(flat, property)
-          : undefined,
-      )
-      if (values.every(is.string) && new Set(values).size === values.length) {
-        const mapping = Object.fromEntries(values.map((value, i) => [value, members[i]!.ref]))
-        return { ...schema, discriminator: { propertyName: property, mapping } }
-      }
+    for (const property of Object.keys(propertiesOf(flats[0]!))) {
+      const values = this.tagsOf(flats, property)
+      if (!values) continue
+      const mapping = Object.fromEntries(values.map((value, i) => [value, members[i]!.ref]))
+      return { ...schema, discriminator: { propertyName: property, mapping } }
     }
     return undefined
+  }
+
+  /** The constant of a property in each schema, when each one requires it and all are different. */
+  private tagsOf(schemas: readonly Schema[], property: string): string[] | undefined {
+    const values = schemas.map(schema =>
+      requiredOf(schema).includes(property) ? this.constantOf(schema, property) : undefined,
+    )
+    return values.every(is.string) && new Set(values).size === values.length ? values : undefined
   }
 
   isObject(schema: Schema): boolean {
@@ -283,12 +371,16 @@ export class SchemaWalker {
     const type: EnumType = {
       kind: 'enum',
       name,
-      members: values.map((value, i) => ({
-        name: is.array(names) && is.string(names[i]) ? pascal(names[i]) : pascal(value),
-        value,
-      })),
+      members: enumMembers(
+        name,
+        values.map((value, i) => ({
+          name: is.array(names) && is.string(names[i]) ? pascal(names[i]) : pascal(value),
+          value,
+        })),
+        at,
+      ),
       source: at,
-      ...(is.string(schema['description']) ? { description: schema['description'] } : {}),
+      ...descriptionOf(schema),
     }
     this.types.set(name, type)
     return type
@@ -300,25 +392,10 @@ export class SchemaWalker {
     if (!is.string(property)) {
       throw new ContractError('a discriminator needs a propertyName', at)
     }
-    const members: Record<string, string> = {}
     const mapping = discriminator['mapping']
-    if (is.plainObject(mapping)) {
-      for (const [value, ref] of Object.entries(mapping as Record<string, string>)) {
-        const target = this.resolver.named(ref, at)
-        members[value] = target?.schema
-          ? this.typeName(target.name, target.schema)
-          : pascal(ref.slice(ref.lastIndexOf('/') + 1))
-      }
-    } else {
-      for (const option of (schema['oneOf'] ?? schema['anyOf']) as Schema[]) {
-        const target = this.named(option, at)
-        if (!target) throw new ContractError('a union member must be a $ref', at)
-        const constant = this.constantOf(target.schema, property)
-        members[constant ?? target.name] = target.schema
-          ? this.typeName(target.name, target.schema)
-          : pascal(target.name)
-      }
-    }
+    const members = is.plainObject(mapping)
+      ? this.mappedMembers(mapping as Record<string, string>, at)
+      : this.listedMembers(optionsOf(schema) ?? [], property, at)
     const type: UnionType = {
       kind: 'union',
       name,
@@ -328,6 +405,38 @@ export class SchemaWalker {
     }
     this.types.set(name, type)
     return type
+  }
+
+  /** The type name of a definition. One with no schema has its own name. */
+  private definedName({ name, schema }: Pick<Definition, 'name' | 'schema'>): string {
+    return schema ? this.typeName(name, schema) : pascal(name)
+  }
+
+  /** The members of a union from the `mapping` of its discriminator. */
+  private mappedMembers(mapping: Record<string, string>, at: Source): Record<string, string> {
+    const members: Record<string, string> = {}
+    for (const [value, ref] of Object.entries(mapping)) {
+      const target = this.resolver.named(ref, at)
+      const name = ref.slice(ref.lastIndexOf('/') + 1)
+      members[value] = target?.schema ? this.definedName(target) : pascal(name)
+    }
+    return members
+  }
+
+  /** The members of a union from its options: each constant, or the name of the schema. */
+  private listedMembers(
+    options: readonly Schema[],
+    property: string,
+    at: Source,
+  ): Record<string, string> {
+    const members: Record<string, string> = {}
+    for (const option of options) {
+      const target = this.named(option, at)
+      if (!target) throw new ContractError('a union member must be a $ref', at)
+      const constant = this.constantOf(target.schema, property)
+      members[constant ?? target.name] = this.definedName(target)
+    }
+    return members
   }
 
   constantOf(schema: Schema | undefined, property: string): string | undefined {
@@ -368,7 +477,7 @@ export class SchemaWalker {
 
   addObject(name: string, schema: Schema, at: Source, input = false): ObjectType {
     const flat = this.flatten(schema, at)
-    const required = new Set((flat['required'] as string[] | undefined) ?? [])
+    const required = new Set(requiredOf(flat))
     const mark = flat['x-millwork']
     const type: ObjectType = {
       kind: 'object',
@@ -379,20 +488,12 @@ export class SchemaWalker {
         ...(is.string(mark) && MARKS.has(mark) ? { mark: mark as ObjectKind } : {}),
         ...(input ? { input } : {}),
       },
-      ...(is.string(flat['description']) ? { description: flat['description'] } : {}),
+      ...descriptionOf(flat),
     }
     this.types.set(name, type)
-    const properties = (flat['properties'] as Record<string, Schema> | undefined) ?? {}
-    for (const [prop, propSchema] of Object.entries(properties)) {
-      type.fields.push(
-        this.field(
-          name,
-          prop,
-          propSchema,
-          required.has(prop),
-          this.propertySources.get(propSchema) ?? child(at, `/properties/${prop}`),
-        ),
-      )
+    for (const [prop, property] of Object.entries(propertiesOf(flat))) {
+      const source = this.propertySources.get(property) ?? child(at, `/properties/${prop}`)
+      type.fields.push(this.field(name, prop, property, required.has(prop), source))
     }
     return type
   }
@@ -402,20 +503,16 @@ export class SchemaWalker {
     const ref = schema['$ref']
     const { schema: target, source } =
       is.string(ref) && !this.named(schema, at) ? this.resolve(ref, at) : { schema, source: at }
-    const rules: Rules = {}
-    for (const rule of RULE_KEYS) {
-      if (!is.undefined(target[rule])) (rules as Record<string, unknown>)[rule] = target[rule]
-    }
-    const type = target['type']
+    const rules = rulesOf(target)
     const constant = is.string(target['const']) ? target['const'] : undefined
     return {
       name,
       type: this.typeOf(target, parent, name, source),
       optional: !required,
-      nullable: target['nullable'] === true || (is.array(type) && type.includes('null')),
+      nullable: isNullable(target),
       readOnly: target['readOnly'] === true,
       ...(Object.keys(rules).length > 0 ? { rules } : {}),
-      ...(is.string(target['description']) ? { description: target['description'] } : {}),
+      ...descriptionOf(target),
       ...this.exampleOf(target),
       ...(is.undefined(target['default']) ? {} : { default: target['default'] }),
       ...(constant ? { constant } : {}),
@@ -432,53 +529,80 @@ export class SchemaWalker {
   /** The IR type of a schema. Inline enums, unions and objects get a name from the parent. */
   typeOf(input: Schema, parent: string, prop: string, at: Source): TypeRef {
     const schema = this.view(input)
-    const named = this.named(schema, at)
-    if (named) return this.refTo(named, at)
+    const inlineName = this.inlineName(schema, parent, prop)
+    const step = this.stepOf(schema, inlineName, `${parent}.${prop}`, at)
+    switch (step.kind) {
+      case 'done':
+        return step.type
+      case 'named':
+        return this.refTo(step.definition, at)
+      case 'schema':
+        return this.typeOf(step.to.schema, parent, prop, step.to.source)
+      case 'array':
+        return {
+          kind: 'array',
+          of: this.typeOf(step.items, parent, singular(prop), child(at, '/items')),
+        }
+      case 'object':
+        return { kind: 'ref', name: this.addObject(inlineName, schema, at).name }
+    }
+  }
+
+  /** The name of an inline type: `x-millwork-name`, then `title`, then the parent and the field. */
+  private inlineName(schema: Schema, parent: string, prop: string): string {
+    const name = [schema['x-millwork-name'], schema['title']].find(is.string)
+    return is.undefined(name) ? `${parent}${pascal(prop)}` : pascal(name)
+  }
+
+  /** The step for a `$ref`, a codec, an enum or a union. It reads the other forms with `formOf`. */
+  private stepOf(schema: Schema, name: string, where: string, at: Source): Step {
+    const definition = this.named(schema, at)
+    if (definition) return { kind: 'named', definition }
     if (is.string(schema['$ref'])) {
-      const target = this.resolve(schema['$ref'], at)
-      return this.typeOf(target.schema, parent, prop, target.source)
+      return { kind: 'schema', to: this.resolve(schema['$ref'], at) }
     }
     const codec = this.codecOf(schema)
-    if (codec) return codec
-    const inlineName = is.string(schema['x-millwork-name'])
-      ? pascal(schema['x-millwork-name'])
-      : is.string(schema['title'])
-        ? pascal(schema['title'])
-        : `${parent}${pascal(prop)}`
-    if (this.isEnum(schema)) return { kind: 'ref', name: this.addEnum(inlineName, schema, at).name }
+    if (codec) return { kind: 'done', type: codec }
+    if (this.isEnum(schema)) {
+      return { kind: 'done', type: { kind: 'ref', name: this.addEnum(name, schema, at).name } }
+    }
     const union = this.unionOf(schema, at)
-    if (union) return { kind: 'ref', name: this.addUnion(inlineName, union, at).name }
-    const options = schema['oneOf'] ?? schema['anyOf']
-    if (is.array(options)) {
-      const real = (options as Schema[]).filter(option => option['type'] !== 'null')
-      if (real.length === 1) return this.typeOf(real[0]!, parent, prop, at)
-      throw new ContractError(
-        `${parent}.${prop}: a oneOf or anyOf needs a discriminator; or mark it "x-millwork: codec:<name>"`,
-        at,
-      )
+    if (union) {
+      return { kind: 'done', type: { kind: 'ref', name: this.addUnion(name, union, at).name } }
     }
-    if (is.array(schema['allOf'])) {
-      const parts = schema['allOf'] as Schema[]
-      const only = parts.length === 1 ? this.named(parts[0]!, at) : undefined
-      if (only) return this.refTo(only, at)
+    return this.optionStep(schema, where, at) ?? this.formOf(schema, at)
+  }
+
+  /** The step for a `oneOf` or an `anyOf` with one real option. More options need a union. */
+  private optionStep(schema: Schema, where: string, at: Source): Step | undefined {
+    const options = optionsOf(schema)
+    if (!options) return undefined
+    const real = options.filter(option => option['type'] !== 'null')
+    if (real.length === 1) return { kind: 'schema', to: { schema: real[0]!, source: at } }
+    throw new ContractError(
+      `${where}: a oneOf or anyOf needs a discriminator; or mark it "x-millwork: codec:<name>"`,
+      at,
+    )
+  }
+
+  /** The named schema of an `allOf` with one part. */
+  private onlyPart(schema: Schema, at: Source): Definition | undefined {
+    const parts = schema['allOf']
+    if (!is.array(parts) || parts.length !== 1) return undefined
+    return this.named(parts[0] as Schema, at)
+  }
+
+  /** The step for a list, an object or a leaf. */
+  private formOf(schema: Schema, at: Source): Step {
+    const only = this.onlyPart(schema, at)
+    if (only) return { kind: 'named', definition: only }
+    if (typeName(schema) === 'array') {
+      return { kind: 'array', items: (schema['items'] as Schema | undefined) ?? {} }
     }
-    const types = is.array(schema['type']) ? (schema['type'] as string[]) : [schema['type']]
-    const type = types.find(t => t !== 'null')
-    if (type === 'array') {
-      const items = (schema['items'] as Schema | undefined) ?? {}
-      return { kind: 'array', of: this.typeOf(items, parent, singular(prop), child(at, '/items')) }
-    }
-    if (this.isObject(schema)) {
-      if (!is.plainObject(schema['properties']) && !is.array(schema['allOf'])) {
-        return { kind: 'scalar', json: 'unknown' }
-      }
-      return { kind: 'ref', name: this.addObject(inlineName, schema, at).name }
-    }
-    if (type === 'string' || type === 'integer' || type === 'number' || type === 'boolean') {
-      const codec = codecForFormat(type, is.string(schema['format']) ? schema['format'] : undefined)
-      return codec ? { kind: 'scalar', json: type, codec } : { kind: 'scalar', json: type }
-    }
-    return { kind: 'scalar', json: 'unknown' }
+    if (!this.isObject(schema)) return { kind: 'done', type: leafOf(schema) }
+    // An object with no fields is JSON with no known form.
+    const known = is.plainObject(schema['properties']) || is.array(schema['allOf'])
+    return known ? { kind: 'object' } : { kind: 'done', type: { kind: 'scalar', json: 'unknown' } }
   }
 
   /** A `$ref` to a named schema: a named type, or the scalar of an alias. */

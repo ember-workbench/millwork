@@ -12,24 +12,32 @@ import {
   isScalarType,
   isUnionType,
   printSchema,
+  type GraphQLEnumType,
   type GraphQLField,
   type GraphQLInputField,
+  type GraphQLInputObjectType,
+  type GraphQLInterfaceType,
   type GraphQLNamedType,
+  type GraphQLObjectType,
   type GraphQLSchema,
   type GraphQLType,
+  type GraphQLUnionType,
   type IntrospectionQuery,
 } from 'graphql'
 
 import { codecRef, type Config } from '../config.js'
 import {
   ContractError,
+  enumMembers,
   type Contract,
+  type EnumType,
   type Field,
   type NamedType,
   type ObjectKind,
   type ObjectType,
   type Operation,
   type TypeRef,
+  type UnionType,
 } from '../ir.js'
 import { pascal } from '../names.js'
 
@@ -58,6 +66,12 @@ function markOf(type: GraphQLNamedType): ObjectKind | undefined {
   return value && MARKS.has(value) ? (value as ObjectKind) : undefined
 }
 
+/** `true` for an object type with `id: ID!`. */
+function hasId(type: GraphQLNamedType): boolean {
+  const id = isObjectType(type) ? type.getFields()['id'] : undefined
+  return !!id && isNonNullType(id.type) && String(id.type.ofType) === 'ID'
+}
+
 class GraphqlReader {
   readonly types = new Map<string, NamedType>()
   readonly operations: Operation[] = []
@@ -78,19 +92,25 @@ class GraphqlReader {
       return { type: { kind: 'array', of: this.typeOf(type.ofType, at).type }, required: false }
     }
     const named = type as GraphQLNamedType
-    if (isScalarType(named)) {
-      const json = BUILT_IN[named.name]
-      if (json) return { type: { kind: 'scalar', json }, required: false }
-      const mapped = this.config.scalars?.[named.name]
-      if (!mapped) {
-        throw new ContractError(
-          `the custom scalar ${named.name} has no codec: add it to "scalars" in the config`,
-          this.source(at),
-        )
-      }
-      return { type: { kind: 'scalar', json: 'unknown', codec: codecRef(mapped) }, required: false }
+    const leaf = isScalarType(named)
+    return {
+      type: leaf ? this.scalarType(named.name, at) : { kind: 'ref', name: named.name },
+      required: false,
     }
-    return { type: { kind: 'ref', name: named.name }, required: false }
+  }
+
+  /** A built-in scalar, or a custom scalar with its codec from the config. */
+  scalarType(name: string, at: string): TypeRef {
+    const json = BUILT_IN[name]
+    if (json) return { kind: 'scalar', json }
+    const mapped = this.config.scalars?.[name]
+    if (!mapped) {
+      throw new ContractError(
+        `the custom scalar ${name} has no codec: add it to "scalars" in the config`,
+        this.source(at),
+      )
+    }
+    return { kind: 'scalar', json: 'unknown', codec: codecRef(mapped) }
   }
 
   field(owner: string, field: GraphQLField<unknown, unknown> | GraphQLInputField): Field {
@@ -105,71 +125,80 @@ class GraphqlReader {
     }
   }
 
+  enumType(type: GraphQLEnumType): EnumType {
+    const source = this.source(type.name)
+    const members = type
+      .getValues()
+      .map(v => ({ name: pascal(v.name.toLowerCase()), value: v.name }))
+    return {
+      kind: 'enum',
+      name: type.name,
+      members: enumMembers(type.name, members, source),
+      source,
+      ...(type.description ? { description: type.description } : {}),
+    }
+  }
+
+  unionType(type: GraphQLUnionType | GraphQLInterfaceType): UnionType {
+    const members = this.schema.getPossibleTypes(type).map(t => t.name)
+    return {
+      kind: 'union',
+      name: type.name,
+      discriminator: '__typename',
+      members: Object.fromEntries(members.map(m => [m, m])),
+      source: this.source(type.name),
+    }
+  }
+
+  objectType(type: GraphQLObjectType | GraphQLInputObjectType): ObjectType {
+    const mark = markOf(type)
+    return {
+      kind: 'object',
+      name: type.name,
+      fields: Object.values(type.getFields()).map(f => this.field(type.name, f)),
+      source: this.source(type.name),
+      hints: {
+        ...(mark ? { mark } : {}),
+        ...(hasId(type) ? { entity: 'graphql' } : {}),
+        ...(isInputObjectType(type) ? { input: true } : {}),
+      },
+      ...(type.description ? { description: type.description } : {}),
+    }
+  }
+
+  /** The IR type of a named type. A scalar gives none. */
+  namedType(type: GraphQLNamedType): NamedType | undefined {
+    if (isEnumType(type)) return this.enumType(type)
+    if (isUnionType(type) || isInterfaceType(type)) return this.unionType(type)
+    return isObjectType(type) || isInputObjectType(type) ? this.objectType(type) : undefined
+  }
+
+  /** Gives each union member its `__typename`, the discriminator. */
+  addTypeNames(union: UnionType): void {
+    for (const member of Object.values(union.members)) {
+      const object = this.types.get(member)
+      if (object?.kind !== 'object' || object.fields.some(f => f.name === '__typename')) continue
+      object.fields.unshift({
+        name: '__typename',
+        type: { kind: 'scalar', json: 'string' },
+        optional: false,
+        nullable: false,
+        readOnly: true,
+        constant: member,
+      })
+    }
+  }
+
   readTypes(): void {
-    const roots = new Set(
-      [this.schema.getQueryType(), this.schema.getMutationType(), this.schema.getSubscriptionType()]
-        .filter(t => t)
-        .map(t => t!.name),
-    )
-    for (const type of Object.values(this.schema.getTypeMap())) {
-      if (type.name.startsWith('__') || roots.has(type.name)) continue
-      const pointer = type.name
-      if (isEnumType(type)) {
-        this.types.set(type.name, {
-          kind: 'enum',
-          name: type.name,
-          members: type
-            .getValues()
-            .map(v => ({ name: pascal(v.name.toLowerCase()), value: v.name })),
-          source: this.source(pointer),
-          ...(type.description ? { description: type.description } : {}),
-        })
-      } else if (isUnionType(type) || isInterfaceType(type)) {
-        const members = this.schema.getPossibleTypes(type).map(t => t.name)
-        this.types.set(type.name, {
-          kind: 'union',
-          name: type.name,
-          discriminator: '__typename',
-          members: Object.fromEntries(members.map(m => [m, m])),
-          source: this.source(pointer),
-        })
-      } else if (isObjectType(type) || isInputObjectType(type)) {
-        const fields = Object.values(type.getFields()).map(f => this.field(type.name, f))
-        const id = isObjectType(type) ? type.getFields()['id'] : undefined
-        const entity =
-          id && isNonNullType(id.type) && String(id.type.ofType) === 'ID' ? 'graphql' : undefined
-        const mark = markOf(type)
-        const object: ObjectType = {
-          kind: 'object',
-          name: type.name,
-          fields,
-          source: this.source(pointer),
-          hints: {
-            ...(mark ? { mark } : {}),
-            ...(entity ? { entity } : {}),
-            ...(isInputObjectType(type) ? { input: true } : {}),
-          },
-          ...(type.description ? { description: type.description } : {}),
-        }
-        this.types.set(type.name, object)
-      }
+    const { schema } = this
+    const roots = [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
+    const rootNames = new Set(roots.map(type => type?.name))
+    for (const type of Object.values(schema.getTypeMap())) {
+      if (type.name.startsWith('__') || rootNames.has(type.name)) continue
+      const named = this.namedType(type)
+      if (named) this.types.set(type.name, named)
     }
-    // Each union member carries its `__typename`, the discriminator.
-    for (const type of this.types.values()) {
-      if (type.kind !== 'union') continue
-      for (const member of Object.values(type.members)) {
-        const object = this.types.get(member)
-        if (object?.kind !== 'object' || object.fields.some(f => f.name === '__typename')) continue
-        object.fields.unshift({
-          name: '__typename',
-          type: { kind: 'scalar', json: 'string' },
-          optional: false,
-          nullable: false,
-          readOnly: true,
-          constant: member,
-        })
-      }
-    }
+    for (const type of this.types.values()) if (type.kind === 'union') this.addTypeNames(type)
   }
 
   readOperations(): void {
@@ -203,29 +232,38 @@ export interface GraphqlDocument {
   readonly args: Readonly<Record<string, string>>
 }
 
-/** Reads GraphQL SDL, or an introspection result in a `.json` file. */
-export function readGraphql(text: string, file: string, config: Config): Contract {
-  let schema: GraphQLSchema
+/** The schema of a file. A schema that is not valid is an error of the contract. */
+function schemaOf(text: string, file: string): GraphQLSchema {
   try {
-    schema = parseSchema(text, file)
+    return parseSchema(text, file)
   } catch (error) {
     throw new ContractError(`the GraphQL schema is not valid: ${(error as Error).message}`, {
       file,
       pointer: '',
     })
   }
-  const reader = new GraphqlReader(schema, file, config)
-  reader.readTypes()
-  reader.readOperations()
+}
+
+/** The type of each argument of each root field. */
+function argsOf(schema: GraphQLSchema): Record<string, string> {
   const args: Record<string, string> = {}
   for (const type of [schema.getQueryType(), schema.getMutationType()]) {
     for (const field of Object.values(type?.getFields() ?? {})) {
       for (const arg of field.args) args[`${field.name}.${arg.name}`] = String(arg.type)
     }
   }
+  return args
+}
+
+/** Reads GraphQL SDL, or an introspection result in a `.json` file. */
+export function readGraphql(text: string, file: string, config: Config): Contract {
+  const schema = schemaOf(text, file)
+  const reader = new GraphqlReader(schema, file, config)
+  reader.readTypes()
+  reader.readOperations()
   const document: GraphqlDocument = {
     sdl: is.string(text) && !/\.json$/.test(file) ? text : printSchema(schema),
-    args,
+    args: argsOf(schema),
   }
   return {
     kind: 'graphql',

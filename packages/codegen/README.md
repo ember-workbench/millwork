@@ -87,6 +87,12 @@ export default defineConfig({
 - Codegen warns on `if`, `then`, `else`, `patternProperties`, `prefixItems` and `$dynamicRef`,
   and keeps the other rules of the field.
 
+## Names
+
+- A path parameter that is not an identifier gets a safe name: `{order-id}` is `orderId`.
+- Two enum values with the same member name, such as `+1` and `-1`, stop the run. In OpenAPI and
+  JSON Schema, `x-enum-varnames` gives the member names.
+
 ## Classification
 
 An object becomes an entity, a shape or a value, in this order:

@@ -2,7 +2,7 @@
 import { enumsOf } from '../ir.js'
 import { camel } from '../names.js'
 import { enumCodecName, legacyDecorators, type Context } from './context.js'
-import { Imports, module } from './source.js'
+import { comment, Imports, literal, module } from './source.js'
 
 export function emitEnums(ctx: Context): string | undefined {
   const enums = enumsOf(ctx.contract)
@@ -14,9 +14,9 @@ export function emitEnums(ctx: Context): string | undefined {
   if (accessors) imports.value('@real-enums/core', 'is')
   const body = enums.map(type => {
     const lines = [
-      ...(type.description ? [`/** ${type.description} */`] : []),
+      ...(type.description ? [`/** ${comment(type.description)} */`] : []),
       `export class ${type.name} extends Enum {`,
-      ...type.members.map(m => `  static ${m.name} = ${type.name}.of('${m.value}')`),
+      ...type.members.map(m => `  static ${m.name} = ${type.name}.of(${literal(m.value)})`),
       ...(accessors
         ? [
             '',

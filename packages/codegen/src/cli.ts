@@ -42,15 +42,8 @@ __schema (GraphQL introspection), or $schema, $defs, definitions or properties (
 JSON Schema can be 2020-12 or draft-07. Warnings go to stderr. A contract error gives exit
 code 1.`
 
-/** Reads the config: the `--config` file, or the first `millwork.config.*` in `cwd`. */
-export async function loadConfig(cwd: string, path?: string): Promise<Config> {
-  const file = path ? resolve(cwd, path) : CONFIG_FILES.map(f => join(cwd, f)).find(existsSync)
-  if (!file || !existsSync(file)) {
-    throw new ContractError(
-      `no millwork.config file: add ${CONFIG_FILES.join(', ')} or pass --config <file>`,
-    )
-  }
-  if (file.endsWith('.json')) return JSON.parse(await readFile(file, 'utf8')) as Config
+/** The config of a module. A TypeScript module needs a Node that strips its types. */
+async function importConfig(cwd: string, file: string): Promise<Config> {
   try {
     const module = (await import(pathToFileURL(file).href)) as { default?: Config }
     if (!module.default) throw new ContractError(`${file} has no default export`)
@@ -65,9 +58,24 @@ export async function loadConfig(cwd: string, path?: string): Promise<Config> {
   }
 }
 
+/** Reads the config: the `--config` file, or the first `millwork.config.*` in `cwd`. */
+export async function loadConfig(cwd: string, path?: string): Promise<Config> {
+  const file = path ? resolve(cwd, path) : CONFIG_FILES.map(f => join(cwd, f)).find(existsSync)
+  if (!file || !existsSync(file)) {
+    throw new ContractError(
+      `no millwork.config file: add ${CONFIG_FILES.join(', ')} or pass --config <file>`,
+    )
+  }
+  if (file.endsWith('.json')) return JSON.parse(await readFile(file, 'utf8')) as Config
+  return importConfig(cwd, file)
+}
+
 function option(args: readonly string[], name: string): string | undefined {
   const at = args.indexOf(name)
-  return at === -1 ? undefined : args[at + 1]
+  if (at === -1) return undefined
+  const value = args[at + 1]
+  if (!value || value.startsWith('-')) throw new ContractError(`${name} needs a file`)
+  return value
 }
 
 async function write(config: Config, io: CliIo): Promise<number> {
@@ -134,6 +142,19 @@ async function watchSources(config: Config, io: CliIo): Promise<string[]> {
   return [...watchers.keys()].map(file => relative(io.cwd, file))
 }
 
+/** Runs the command that the arguments name. */
+async function command(args: readonly string[], io: CliIo): Promise<number> {
+  const config = await loadConfig(io.cwd, option(args, '--config'))
+  if (args[0] === 'explain') return await explain(config, io)
+  if (args.includes('--check')) return await check(config, io)
+  const code = await write(config, io)
+  if (args.includes('--watch')) {
+    const watched = await watchSources(config, io)
+    io.stdout(`millwork-codegen: watching ${watched.join(', ')}`)
+  }
+  return code
+}
+
 /** Runs the CLI with its arguments. It gives the exit code. */
 export async function run(args: readonly string[], io: CliIo): Promise<number> {
   if (args.includes('--help') || args.includes('-h')) {
@@ -141,20 +162,10 @@ export async function run(args: readonly string[], io: CliIo): Promise<number> {
     return 0
   }
   try {
-    const config = await loadConfig(io.cwd, option(args, '--config'))
-    if (args[0] === 'explain') return await explain(config, io)
-    if (args.includes('--check')) return await check(config, io)
-    const code = await write(config, io)
-    if (args.includes('--watch')) {
-      const watched = await watchSources(config, io)
-      io.stdout(`millwork-codegen: watching ${watched.join(', ')}`)
-    }
-    return code
+    return await command(args, io)
   } catch (error) {
-    if (error instanceof ContractError) {
-      io.stderr(`millwork-codegen: ${error.message}`)
-      return 1
-    }
-    throw error
+    if (!(error instanceof ContractError)) throw error
+    io.stderr(`millwork-codegen: ${error.message}`)
+    return 1
   }
 }

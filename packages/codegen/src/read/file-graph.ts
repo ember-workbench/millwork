@@ -81,6 +81,17 @@ function decode(part: string, ref: string, at: Source): string {
   }
 }
 
+/** The path of a `$ref` as it is, and its decoded JSON pointer. */
+function splitRef(ref: string, at: Source): { path: string; pointer: string } {
+  const hash = ref.indexOf('#')
+  if (hash === -1) return { path: ref, pointer: '' }
+  const pointer = decode(ref.slice(hash + 1), ref, at)
+  if (pointer !== '' && !pointer.startsWith('/')) {
+    throw new ContractError(`only JSON pointer fragments are supported, not $anchor: ${ref}`, at)
+  }
+  return { path: ref.slice(0, hash), pointer }
+}
+
 /** True when the path of a `$ref` (`file`, after normalize) is not in the root folder. */
 function outOfFolder(path: string, file: string): boolean {
   // The default reader uses the platform's path rules: on Windows, `\` is a separator too.
@@ -151,12 +162,7 @@ export class FileGraph {
    * and a path out of the root folder stop the run.
    */
   locate(ref: string, at: Source): Location {
-    const hash = ref.indexOf('#')
-    const path = hash === -1 ? ref : ref.slice(0, hash)
-    const pointer = hash === -1 ? '' : decode(ref.slice(hash + 1), ref, at)
-    if (pointer !== '' && !pointer.startsWith('/')) {
-      throw new ContractError(`only JSON pointer fragments are supported, not $anchor: ${ref}`, at)
-    }
+    const { path, pointer } = splitRef(ref, at)
     if (path === '') return { file: at.file, pointer }
     if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(path)) {
       throw new ContractError(`only local and relative file $ref values are supported: ${ref}`, at)

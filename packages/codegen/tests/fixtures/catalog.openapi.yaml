@@ -1,0 +1,186 @@
+# Each kind of field, rule and operation that the orders fixture does not have.
+openapi: 3.1.0
+info:
+  title: Catalog
+  version: 1.0.0
+paths:
+  /products:
+    get:
+      operationId: listProducts
+      tags: [products]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Product' } }
+    post:
+      operationId: createProduct
+      tags: [products]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Product' }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+  /products/{id}:
+    get:
+      operationId: getProduct
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    put:
+      operationId: replaceProduct
+      requestBody:
+        content:
+          application/json:
+            schema: { type: array, items: { type: string } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    patch:
+      requestBody:
+        content:
+          text/plain: {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    delete:
+      operationId: deleteProduct
+      responses:
+        '204': { description: Gone. }
+  /products/featured:
+    get:
+      operationId: featuredProduct
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+  /sizes:
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Size' }
+    delete: {}
+  /stats:
+    get:
+      operationId: getStats
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: integer }
+components:
+  schemas:
+    Level:
+      description: How much is left.
+      type: string
+      enum: [low, high]
+    Sku: { type: string, pattern: '^[A-Z]{3}$' }
+    Point: { x-millwork: 'codec:latlng' }
+    MinorMoney:
+      type: object
+      properties: { amount: { type: integer }, currency: { type: string } }
+    Size:
+      type: object
+      description: The size of a box.
+      properties:
+        width: { type: integer, minimum: 3, multipleOf: 5 }
+        depth: { type: number, exclusiveMinimum: 0 }
+        weight: { type: number, maximum: 0.5 }
+        ratio: { type: number, exclusiveMaximum: 1 }
+        label: { type: string, minLength: 8, maxLength: 9 }
+      required: [width, depth, weight, ratio, label]
+    Stamp:
+      type: object
+      x-millwork: value
+      required: [at]
+      properties:
+        at: { type: string, format: date-time }
+    Red:
+      type: object
+      required: [kind]
+      properties: { kind: { type: string, enum: [red] }, tone: { type: integer } }
+    Blue:
+      type: object
+      required: [kind]
+      properties: { kind: { type: string, enum: [blue] } }
+    Color:
+      anyOf: [{ $ref: '#/components/schemas/Red' }, { $ref: '#/components/schemas/Blue' }]
+      discriminator: { propertyName: kind }
+    Base:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string, default: Box, description: The name on the shelf. }
+    Product:
+      description: A thing to sell.
+      allOf:
+        - $ref: '#/components/schemas/Base'
+        - type: object
+          required: [level, levels, sizes, tags, prices, days, active, size, color, colors, any]
+          properties:
+            level: { $ref: '#/components/schemas/Level' }
+            levels: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Level' } }
+            sizes: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Size' } }
+            size: { allOf: [{ $ref: '#/components/schemas/Size' }] }
+            sku: { $ref: '#/components/schemas/Sku' }
+            tags: { type: array, items: { type: string } }
+            prices: { type: array, items: { type: string, format: decimal } }
+            days: { type: array, minItems: 1, items: { type: string, format: date } }
+            active: { type: boolean }
+            color: { $ref: '#/components/schemas/Color' }
+            colors: { type: array, items: { $ref: '#/components/schemas/Color' } }
+            stamp: { $ref: '#/components/schemas/Stamp' }
+            stamps: { type: array, items: { $ref: '#/components/schemas/Stamp' } }
+            spot: { $ref: '#/components/schemas/Point' }
+            cost: { $ref: '#/components/schemas/MinorMoney' }
+            count: { type: string, format: int64 }
+            size64: { type: integer, format: int64 }
+            any: {}
+            blob: { type: object }
+            maybe: { type: [string, 'null'], examples: [yes] }
+            old: { type: string, nullable: true }
+            related: { type: array, items: { $ref: '#/components/schemas/Product' } }
+            finish: { type: string, enum: [matte, gloss], x-enum-varnames: [Flat, Shiny] }
+            inner:
+              title: Inner Box
+              type: object
+              properties:
+                grid: { type: array, items: { type: array, items: { type: integer } } }
+                x-odd: { type: string }
+            named:
+              { x-millwork-name: SpecialPart, type: object, properties: { a: { type: string } } }
+    Shelf:
+      type: object
+      description: A shape with lists.
+      required: [levels, prices, days, color, colors, sizes, stamp, product, cost]
+      properties:
+        levels: { type: array, items: { $ref: '#/components/schemas/Level' } }
+        prices: { type: array, items: { type: string, format: decimal } }
+        days: { type: array, items: { type: string, format: date } }
+        color: { $ref: '#/components/schemas/Color' }
+        colors: { type: array, items: { $ref: '#/components/schemas/Color' } }
+        sizes: { type: array, items: { $ref: '#/components/schemas/Size' } }
+        stamp: { $ref: '#/components/schemas/Stamp' }
+        product: { $ref: '#/components/schemas/Product' }
+        products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+        cost: { $ref: '#/components/schemas/MinorMoney' }
+        level: { $ref: '#/components/schemas/Level', description: How full it is. }
+        up: { $ref: '#/components/schemas/Shelf' }
+        note: { type: string, readOnly: true }
+    Extra:
+      type: object
+      properties: { a: { type: string } }

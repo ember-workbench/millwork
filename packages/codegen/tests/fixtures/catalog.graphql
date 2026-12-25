@@ -1,0 +1,69 @@
+"""
+A date and a time.
+"""
+scalar DateTime
+
+"""
+The level of a thing.
+"""
+enum Level {
+  LOW
+  HIGH
+}
+
+directive @millwork(kind: String!) on OBJECT
+
+interface Named {
+  name: String!
+}
+
+"""
+A tag on a thing.
+"""
+type Tag implements Named @millwork(kind: "value") {
+  name: String!
+  "How strong it is."
+  weight: Float
+}
+
+type Note implements Named @millwork(kind: "other") {
+  name: String!
+  replies: [Note!]
+}
+
+union Thing = Tag | Note
+
+type Part {
+  id: ID!
+  __typename_: Boolean
+  level: Level
+  levels: [Level!]!
+  at: DateTime
+  tags: [Tag!]!
+  things: [Thing!]!
+  named: Named
+  parent: Part
+  grid: [[Int!]!]
+}
+
+input Filter {
+  level: Level = LOW
+  text: String
+}
+
+type Query {
+  parts(filter: Filter, ids: [ID!], levels: [Level!]!, limit: Int = 5): [Part!]!
+  part(id: ID!): Part
+  firstPart: Part!
+  tag: Tag
+  tags: [Tag!]!
+  count: Int!
+  level: Level!
+  thing: Thing
+}
+
+type Mutation {
+  addPart(level: Level!): Part!
+  resetPart: Part
+  clear: Boolean
+}
