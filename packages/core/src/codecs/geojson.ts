@@ -37,23 +37,24 @@ export interface FeatureCollection {
 /** Any GeoJSON object. */
 export type GeoJson = Geometry | Feature | FeatureCollection
 
-const COORDINATES = new Set([
-  'Point',
-  'MultiPoint',
-  'LineString',
-  'MultiLineString',
-  'Polygon',
-  'MultiPolygon',
+/** The list that each type needs. A `Feature` has no list. */
+const LISTS: ReadonlyMap<string, string> = new Map([
+  ['Point', 'coordinates'],
+  ['MultiPoint', 'coordinates'],
+  ['LineString', 'coordinates'],
+  ['MultiLineString', 'coordinates'],
+  ['Polygon', 'coordinates'],
+  ['MultiPolygon', 'coordinates'],
+  ['GeometryCollection', 'geometries'],
+  ['FeatureCollection', 'features'],
 ])
 
 // A shallow check: the type and the member that the type needs. It does not walk coordinates.
 function isGeoJson(input: unknown): input is GeoJson {
   if (!is.plainObject(input) || !is.string(input['type'])) return false
-  const { type } = input
-  if (COORDINATES.has(type)) return is.array(input['coordinates'])
-  if (type === 'GeometryCollection') return is.array(input['geometries'])
-  if (type === 'Feature') return 'geometry' in input && 'properties' in input
-  return type === 'FeatureCollection' && is.array(input['features'])
+  if (input['type'] === 'Feature') return 'geometry' in input && 'properties' in input
+  const list = LISTS.get(input['type'])
+  return !is.undefined(list) && is.array(input[list])
 }
 
 /**

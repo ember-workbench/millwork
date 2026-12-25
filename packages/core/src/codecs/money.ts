@@ -43,36 +43,9 @@ export const money = defineCodec<MoneyRaw, Money, MoneyOptions | undefined>({
   equals: (a, b) => a.equals(b),
   parse(raw, options) {
     const wire = options?.wire ?? 'minor'
-    if (wire === 'amount') {
-      return Money.fromMinor(toBigInt(raw), code(options?.currency))
-    }
-    if (!is.plainObject(raw)) fail('not a money object')
-    const { amount, currency, scale } = raw as Record<string, unknown>
-    switch (wire) {
-      case 'minor':
-        return Money.fromMinor(toBigInt(amount), code(currency))
-      case 'decimal': {
-        const parts = is.number(amount) ? numberToParts(amount) : undefined
-        if (parts) {
-          const exponent = currencyExponent(code(currency)) ?? fail('unknown currency')
-          const target = Math.max(parts.scale, exponent)
-          return new Money(rescale(parts, target), code(currency), target)
-        }
-        if (!is.string(amount)) fail('amount is not a decimal string')
-        parseDecimalParts(amount)
-        return Money.fromDecimal(amount, code(currency))
-      }
-      case 'snapshot': {
-        if (!is.plainObject(currency)) fail('snapshot currency is not an object')
-        const { code: snapshotCode, base } = currency as Record<string, unknown>
-        if (base !== 10) fail('snapshot base is not 10')
-        return Money.fromMinor(toBigInt(amount), code(snapshotCode), integer(scale))
-      }
-      case 'minor-scaled':
-        return Money.fromMinor(toBigInt(amount), code(currency), integer(scale))
-      default:
-        return fail(`unknown wire: ${String(wire)}`)
-    }
+    return wire === 'amount'
+      ? Money.fromMinor(toBigInt(raw), code(options?.currency))
+      : parseObject(raw, wire)
   },
   format(value, options) {
     const wire = options?.wire ?? 'minor'
@@ -100,6 +73,44 @@ export const money = defineCodec<MoneyRaw, Money, MoneyOptions | undefined>({
   },
 })
 
+function parseObject(raw: MoneyRaw, wire: Exclude<MoneyWire, 'amount'>): Money {
+  if (!is.plainObject(raw)) fail('not a money object')
+  const { amount, currency, scale } = raw as Record<string, unknown>
+  switch (wire) {
+    case 'minor':
+      return Money.fromMinor(toBigInt(amount), code(currency))
+    case 'decimal':
+      return is.number(amount) ? parseNumber(amount, currency) : parseText(amount, currency)
+    case 'snapshot':
+      return parseSnapshot(amount, currency, scale)
+    case 'minor-scaled':
+      return Money.fromMinor(toBigInt(amount), code(currency), integer(scale))
+    default:
+      return fail(`unknown wire: ${String(wire)}`)
+  }
+}
+
+function parseNumber(amount: number, currency: unknown): Money {
+  const parts = numberToParts(amount)
+  const exponent = currencyExponent(code(currency)) ?? fail('unknown currency')
+  const target = Math.max(parts.scale, exponent)
+  return new Money(rescale(parts, target), code(currency), target)
+}
+
+function parseText(amount: unknown, currency: unknown): Money {
+  if (!is.string(amount)) fail('amount is not a decimal string')
+  // The amount is checked before the currency.
+  parseDecimalParts(amount)
+  return Money.fromDecimal(amount, code(currency))
+}
+
+function parseSnapshot(amount: unknown, currency: unknown, scale: unknown): Money {
+  if (!is.plainObject(currency)) fail('snapshot currency is not an object')
+  const { code: snapshotCode, base } = currency as Record<string, unknown>
+  if (base !== 10) fail('snapshot base is not 10')
+  return Money.fromMinor(toBigInt(amount), code(snapshotCode), integer(scale))
+}
+
 // The amount at the ISO 4217 exponent. It throws a RangeError when digits would be lost.
 function minor(value: Money): bigint {
   const exponent = currencyExponent(value.currency)
@@ -107,10 +118,15 @@ function minor(value: Money): bigint {
   return rescale({ coefficient: value.amount, scale: value.scale }, exponent)
 }
 
+// The largest scale on the wire. A larger one makes `equals` build a huge number.
+const MAX_SCALE = 1000
+
 function code(input: unknown): string {
   return is.string(input) ? input.toUpperCase() : fail('currency is not a string')
 }
 
 function integer(input: unknown): number {
-  return is.safeInteger(input) && input >= 0 ? input : fail(`not a scale: ${String(input)}`)
+  return is.safeInteger(input) && input >= 0 && input <= MAX_SCALE
+    ? input
+    : fail(`not a scale: ${String(input)}`)
 }

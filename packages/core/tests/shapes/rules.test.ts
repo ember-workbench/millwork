@@ -73,3 +73,44 @@ describe('field rules', () => {
     expect(Object.isFrozen(definition?.rules)).toBe(true)
   })
 })
+
+test('multipleOf is exact for decimal numbers', () => {
+  const Cents = shape({
+    type: 'rules-cents',
+    fields: [{ name: 'price', rules: { multipleOf: 0.01 } }],
+  })
+  const issues = (price: number) => {
+    const result = shapeSchema(Cents)['~standard'].validate({ price })
+    return 'issues' in result ? result.issues?.length : 0
+  }
+  for (const price of [19.99, 0.3, -1.1, 0, 5, 1e21]) expect(issues(price), String(price)).toBe(0)
+  for (const price of [1.005, 1e-7]) expect(issues(price), String(price)).toBe(1)
+})
+
+test('multipleOf accepts a number that code calculated from the limit', () => {
+  for (const [multipleOf, n] of [
+    [0.1, 0.1 * 7],
+    [1.1, 1.1 * 3],
+    [0.01, 0.01 * 35],
+  ] as const) {
+    const Calculated = shape({
+      type: `rules-calculated-${multipleOf}`,
+      fields: [{ name: 'n', rules: { multipleOf } }],
+    })
+    expect(shapeSchema(Calculated)['~standard'].validate({ n }), String(n)).not.toHaveProperty(
+      'issues',
+    )
+  }
+})
+
+test('multipleOf with a limit that is not a usable number gives no error', () => {
+  const at = (multipleOf: number) => {
+    const Odd = shape({
+      type: `rules-odd-${multipleOf}`,
+      fields: [{ name: 'n', rules: { multipleOf } }],
+    })
+    return shapeSchema(Odd)['~standard'].validate({ n: 5 })
+  }
+  expect('issues' in at(0)).toBe(true)
+  expect('issues' in at(Number.NaN)).toBe(true)
+})

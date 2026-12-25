@@ -1,6 +1,7 @@
 import is from '@sindresorhus/is'
 
 import { defineCodec, parseWith, type Codec } from '../codec.js'
+import { numberToParts, rescale } from '../internal.js'
 import {
   codecNamed,
   registerShapes,
@@ -93,19 +94,22 @@ function isCodec(input: unknown): input is AnyCodec {
   return is.object(input) && is.function((input as AnyCodec).hydrate)
 }
 
+function shapeParts(input: FieldInput): Record<string, unknown> {
+  const out: Record<string, unknown> = { shape: input.shape }
+  if (is.plainObject(input.shape)) out['discriminator'] = input.discriminator ?? '$type'
+  if (input.array) {
+    out['array'] = true
+    if (!is.undefined(input.key)) out['key'] = input.key
+  }
+  return out
+}
+
 function normalize(input: FieldInput): FieldDefinition {
   const out: Record<string, unknown> = { name: input.name }
   if (!is.undefined(input.codec)) out['codec'] = input.codec
   if (!is.undefined(input.rules)) out['rules'] = Object.freeze({ ...input.rules })
   if (!is.undefined(input.options)) out['options'] = input.options
-  if (!is.undefined(input.shape)) {
-    out['shape'] = input.shape
-    if (is.plainObject(input.shape)) out['discriminator'] = input.discriminator ?? '$type'
-    if (input.array) {
-      out['array'] = true
-      if (!is.undefined(input.key)) out['key'] = input.key
-    }
-  }
+  if (!is.undefined(input.shape)) Object.assign(out, shapeParts(input))
   out['optional'] = input.optional ?? false
   return Object.freeze(out) as unknown as FieldDefinition
 }
@@ -175,24 +179,25 @@ export interface FieldDecorator {
   (prototype: object, key: string): void
 }
 
+/** The options that have a value, or `undefined` when there are none. */
+function definedOptions(options: Record<string, unknown>): Record<string, unknown> | undefined {
+  for (const name of Object.keys(options)) {
+    if (is.undefined(options[name])) delete options[name]
+  }
+  return Object.keys(options).length > 0 ? options : undefined
+}
+
 function spec(
   ref: FieldRef | undefined,
   options: FieldOptions | undefined,
 ): Omit<FieldInput, 'name'> {
-  const rules = options?.rules
+  const { optional, array, key, discriminator, rules, ...rest } = options ?? {}
   const withRules = is.undefined(rules) ? {} : { rules }
-  if (is.undefined(ref)) return { optional: options?.optional, ...withRules }
-  const { optional, array, key, discriminator, rules: _rules, ...rest } = options ?? {}
+  if (is.undefined(ref)) return { optional, ...withRules }
   if (is.string(ref) || isCodec(ref)) {
-    const codecOptions = { array, key, discriminator, ...rest }
-    for (const name of Object.keys(codecOptions)) {
-      if (is.undefined(codecOptions[name as keyof typeof codecOptions])) {
-        delete codecOptions[name as keyof typeof codecOptions]
-      }
-    }
     return {
       codec: ref as string | AnyCodec,
-      options: Object.keys(codecOptions).length > 0 ? codecOptions : undefined,
+      options: definedOptions({ array, key, discriminator, ...rest }),
       optional,
       ...withRules,
     }
@@ -299,6 +304,22 @@ function classSpec(cls: StructuredClass): Spec {
     : { kind: 'object', cls: cls as StructuredClass<Shape> }
 }
 
+function polySpec(map: PolymorphicMap, discriminator: string | undefined): Spec {
+  return {
+    kind: 'poly',
+    map: new Map(Object.entries(map).map(([key, ref]) => [key, resolveClass(ref)])),
+    discriminator: discriminator ?? '$type',
+  }
+}
+
+function shapeSpec(definition: Omit<FieldInput, 'name'>): Spec {
+  const { shape: ref, discriminator, key } = definition
+  const base = is.plainObject(ref)
+    ? polySpec(ref as PolymorphicMap, discriminator)
+    : classSpec(resolveClass(ref as ShapeRef))
+  return definition.array ? { kind: 'array', of: base, key } : base
+}
+
 const specs = new WeakMap<object, Spec>()
 
 /** The run-time spec of a field definition (a field of a class, or a record field). */
@@ -307,22 +328,8 @@ function specOf(definition: Omit<FieldInput, 'name'>): Spec {
   if (found) return found
   if (!is.undefined(definition.codec)) {
     found = { kind: 'leaf', codec: resolveCodec(definition.codec), options: definition.options }
-  } else if (!is.undefined(definition.shape)) {
-    const base: Spec = is.plainObject(definition.shape)
-      ? {
-          kind: 'poly',
-          map: new Map(
-            Object.entries(definition.shape as PolymorphicMap).map(([key, ref]) => [
-              key,
-              resolveClass(ref),
-            ]),
-          ),
-          discriminator: definition.discriminator ?? '$type',
-        }
-      : classSpec(resolveClass(definition.shape as ShapeRef))
-    found = definition.array ? { kind: 'array', of: base, key: definition.key } : base
   } else {
-    found = PLAIN
+    found = is.undefined(definition.shape) ? PLAIN : shapeSpec(definition)
   }
   specs.set(definition, found)
   return found
@@ -336,6 +343,18 @@ function polyClass(spec: Spec & { kind: 'poly' }, raw: unknown): StructuredClass
   return is.plainObject(raw) ? spec.map.get(String(raw[spec.discriminator])) : undefined
 }
 
+/** The class of a raw value that has fields: `undefined` for a leaf, a list or an unknown type. */
+function rawClass(spec: Spec, raw: unknown): StructuredClass | undefined {
+  if (spec.kind === 'object') return spec.cls
+  return spec.kind === 'poly' ? polyClass(spec, raw) : undefined
+}
+
+/** The spec of a raw key: a key that is not a field is plain JSON. */
+function childSpec(fields: Map<string, FieldDefinition> | undefined, key: string): Spec {
+  const definition = fields?.get(key)
+  return definition ? specOf(definition) : PLAIN
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Raw helpers: equality, diff, reconcile, restore                                            */
 /* ------------------------------------------------------------------------------------------ */
@@ -347,16 +366,29 @@ function get(raw: unknown, key: string): unknown {
   return is.plainObject(raw) ? raw[key] : undefined
 }
 
+/** A copy of a raw object with one key set. An `undefined` value removes the key. */
+function withKey(raw: unknown, key: string, value: unknown): RawObject {
+  const next: RawObject = is.plainObject(raw) ? { ...raw } : {}
+  if (is.undefined(value)) delete next[key]
+  else next[key] = value
+  return next
+}
+
+const bothArrays = (a: unknown, b: unknown) => is.array(a) && is.array(b)
+const bothObjects = (a: unknown, b: unknown) => is.plainObject(a) && is.plainObject(b)
+const allKeys = (a: RawObject, b: RawObject) => new Set([...Object.keys(a), ...Object.keys(b)])
+
+// The equality functions and `diff` call themselves for each level of the raw value. Their
+// helpers do not call them back, so a level needs no more stack than before.
 function jsonEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
-  if (is.array(a) && is.array(b)) {
-    return a.length === b.length && a.every((item, i) => jsonEqual(item, b[i]))
+  if (bothArrays(a, b)) {
+    const [x, y] = [a as unknown[], b as unknown[]]
+    return x.length === y.length && x.every((item, i) => jsonEqual(item, y[i]))
   }
-  if (is.plainObject(a) && is.plainObject(b)) {
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-    return [...keys].every(key => jsonEqual(a[key], b[key]))
-  }
-  return false
+  if (!bothObjects(a, b)) return false
+  const [x, y] = [a as RawObject, b as RawObject]
+  return [...allKeys(x, y)].every(key => jsonEqual(x[key], y[key]))
 }
 
 function quietHydrate(spec: Spec & { kind: 'leaf' }, raw: unknown): unknown {
@@ -368,40 +400,44 @@ function quietHydrate(spec: Spec & { kind: 'leaf' }, raw: unknown): unknown {
   }
 }
 
-function rawEquals(spec: Spec, a: unknown, b: unknown): boolean {
+/** The answer that needs no spec, or `undefined`. A missing value and `null` are equal. */
+function quickEquals(a: unknown, b: unknown): boolean | undefined {
   if (a === b) return true
-  if (is.nullOrUndefined(a) || is.nullOrUndefined(b)) {
-    return is.nullOrUndefined(a) && is.nullOrUndefined(b)
-  }
-  switch (spec.kind) {
-    case 'leaf': {
-      const x = quietHydrate(spec, a)
-      const y = quietHydrate(spec, b)
-      if (spec.codec && !is.undefined(x) && !is.undefined(y)) return spec.codec.equals(x, y)
-      return jsonEqual(a, b)
-    }
-    case 'object':
-      return objectEquals(spec.cls, a, b)
-    case 'poly': {
-      const cls = polyClass(spec, a)
-      if (!cls || cls !== polyClass(spec, b)) return jsonEqual(a, b)
-      return objectEquals(cls, a, b)
-    }
-    case 'array':
-      return (
-        is.array(a) &&
-        is.array(b) &&
-        a.length === b.length &&
-        a.every((item, i) => rawEquals(spec.of, item, b[i]))
-      )
-  }
+  const missing = is.nullOrUndefined(a)
+  return missing || is.nullOrUndefined(b) ? missing === is.nullOrUndefined(b) : undefined
 }
 
-function objectEquals(cls: StructuredClass, a: unknown, b: unknown): boolean {
-  if (!is.plainObject(a) || !is.plainObject(b)) return jsonEqual(a, b)
+/** The class that two raw objects have, or `undefined` when they have no class in common. */
+function sharedClass(spec: Spec, a: unknown, b: unknown): StructuredClass | undefined {
+  const cls = rawClass(spec, a)
+  return cls && cls === rawClass(spec, b) && bothObjects(a, b) ? cls : undefined
+}
+
+/** The two values of a codec field, or `undefined` when one is bad raw or there is no codec. */
+function hydratedPair(spec: Spec, a: unknown, b: unknown) {
+  if (spec.kind !== 'leaf' || !spec.codec) return undefined
+  const x = quietHydrate(spec, a)
+  const y = quietHydrate(spec, b)
+  return is.undefined(x) || is.undefined(y) ? undefined : { codec: spec.codec, x, y }
+}
+
+function rawEquals(spec: Spec, a: unknown, b: unknown): boolean {
+  const quick = quickEquals(a, b)
+  if (!is.undefined(quick)) return quick
+  if (spec.kind === 'array') {
+    if (!bothArrays(a, b)) return false
+    const [x, y] = [a as unknown[], b as unknown[]]
+    return x.length === y.length && x.every((item, i) => rawEquals(spec.of, item, y[i]))
+  }
+  const cls = sharedClass(spec, a, b)
+  if (cls) return objectEquals(cls, a as RawObject, b as RawObject)
+  const pair = hydratedPair(spec, a, b)
+  return pair ? pair.codec.equals(pair.x, pair.y) : jsonEqual(a, b)
+}
+
+function objectEquals(cls: StructuredClass, a: RawObject, b: RawObject): boolean {
   const fields = fieldsOf(cls)
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  return [...keys].every(key => {
+  return [...allKeys(a, b)].every(key => {
     const definition = fields.get(key)
     return definition ? rawEquals(specOf(definition), a[key], b[key]) : jsonEqual(a[key], b[key])
   })
@@ -413,25 +449,26 @@ function objectEquals(cls: StructuredClass, a: unknown, b: unknown): boolean {
  */
 function reconcile(spec: Spec, next: unknown, remote: unknown): unknown {
   if (rawEquals(spec, next, remote)) return remote
-  const cls =
-    spec.kind === 'object' ? spec.cls : spec.kind === 'poly' ? polyClass(spec, next) : undefined
-  if (cls && is.plainObject(next) && is.plainObject(remote)) {
+  const cls = rawClass(spec, next)
+  if (cls && bothObjects(next, remote)) {
     const fields = fieldsOf(cls)
     // `Object.fromEntries` keeps an own `__proto__` key as data; `out[key] = item` would set
     // the prototype of the copy.
     return Object.fromEntries(
-      Object.entries(next).map(([key, item]) => {
+      Object.entries(next as RawObject).map(([key, item]) => {
         const definition = fields.get(key)
-        return [key, definition ? reconcile(specOf(definition), item, remote[key]) : item]
+        const other = (remote as RawObject)[key]
+        return [key, definition ? reconcile(specOf(definition), item, other) : item]
       }),
     )
   }
-  if (spec.kind === 'array' && is.array(next) && is.array(remote)) {
-    const nextKeys = memberKeys(spec, next).keys
-    const remoteAt = cachedKeys(spec, remote).at
-    return next.map((item, i) => {
+  if (spec.kind === 'array' && bothArrays(next, remote)) {
+    const list = next as unknown[]
+    const nextKeys = memberKeys(spec, list).keys
+    const remoteAt = cachedKeys(spec, remote as unknown[]).at
+    return list.map((item, i) => {
       const index = remoteAt.get(nextKeys[i]!)
-      return is.undefined(index) ? item : reconcile(spec.of, item, remote[index])
+      return is.undefined(index) ? item : reconcile(spec.of, item, (remote as unknown[])[index])
     })
   }
   return next
@@ -481,14 +518,18 @@ function indexIn(list: readonly unknown[], spec: Spec & { kind: 'array' }, key: 
 
 type ArraySpec = Spec & { kind: 'array' }
 
-/** One member of a shape array in a Slot. Its key can change; its nodes stay. */
-interface MemberRef {
+/** Where a Slot keeps the nodes of one raw value. */
+interface NodeRef {
   key: string
+  readonly nodes: Map<string, Structured>
+  readonly binding: Binding
+}
+
+/** One member of a shape array in a Slot. Its key can change; its nodes stay. */
+interface MemberRef extends NodeRef {
   index: number
   /** The last raw element that the member read. */
   raw: unknown
-  readonly nodes: Map<string, Structured>
-  readonly binding: Binding
 }
 
 /** One change between the remote raw value and the local raw value. */
@@ -503,28 +544,17 @@ export interface Change {
   readonly to: unknown
 }
 
-function diff(spec: Spec, remote: unknown, local: unknown, path: string[], out: Change[]): void {
-  if (rawEquals(spec, remote, local)) return
-  const set = () => out.push({ kind: 'set', path, from: remote, to: local })
-  if (spec.kind === 'leaf') {
-    out.push({ kind: 'set', path, from: quietHydrate(spec, remote), to: quietHydrate(spec, local) })
-    return
-  }
-  if (spec.kind === 'object' || spec.kind === 'poly') {
-    const cls = spec.kind === 'object' ? spec.cls : polyClass(spec, local)
-    if (!cls || !is.plainObject(remote) || !is.plainObject(local)) return void set()
-    if (spec.kind === 'poly' && cls !== polyClass(spec, remote)) return void set()
-    const fields = fieldsOf(cls)
-    for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
-      const definition = fields.get(key)
-      const child = definition ? specOf(definition) : PLAIN
-      diff(child, remote[key], local[key], [...path, key], out)
-    }
-    return
-  }
-  if (!is.array(remote) || !is.array(local)) return void set()
-  const remoteKeys = cachedKeys(spec, remote)
-  const localKeys = cachedKeys(spec, local)
+/** The two raw lists of an array field, with the key of each member. */
+interface ListPair {
+  readonly remote: readonly unknown[]
+  readonly local: readonly unknown[]
+  readonly remoteKeys: MemberKeys
+  readonly localKeys: MemberKeys
+}
+
+/** Adds a change for each member that only one of the two lists has. */
+function diffMembers(lists: ListPair, path: string[], out: Change[]): void {
+  const { remote, local, remoteKeys, localKeys } = lists
   remote.forEach((item, i) => {
     const key = remoteKeys.keys[i]!
     if (!localKeys.at.has(key)) {
@@ -537,15 +567,60 @@ function diff(spec: Spec, remote: unknown, local: unknown, path: string[], out: 
       out.push({ kind: 'add', path: [...path, key], from: undefined, to: item })
     }
   })
-  local.forEach((item, i) => {
-    const key = localKeys.keys[i]!
-    const at = remoteKeys.at.get(key)
-    if (!is.undefined(at)) diff(spec.of, remote[at], item, [...path, key], out)
-  })
+}
+
+/** Adds one change when the members that both lists have are in a different order. */
+function diffOrder({ remoteKeys, localKeys }: ListPair, path: string[], out: Change[]): void {
   const common = (keys: MemberKeys, other: MemberKeys) =>
     keys.keys.filter(key => other.at.has(key)).join('\u0000')
   if (common(remoteKeys, localKeys) !== common(localKeys, remoteKeys)) {
     out.push({ kind: 'move', path, from: [...remoteKeys.keys], to: [...localKeys.keys] })
+  }
+}
+
+/** One change for a whole field. */
+function setChange(spec: Spec, remote: unknown, local: unknown, path: string[]): Change {
+  return spec.kind === 'leaf'
+    ? { kind: 'set', path, from: quietHydrate(spec, remote), to: quietHydrate(spec, local) }
+    : { kind: 'set', path, from: remote, to: local }
+}
+
+function diff(spec: Spec, remote: unknown, local: unknown, path: string[], out: Change[]): void {
+  if (rawEquals(spec, remote, local)) return
+  const cls = sharedClass(spec, remote, local)
+  if (cls) {
+    const [from, to] = [remote as RawObject, local as RawObject]
+    const fields = fieldsOf(cls)
+    for (const key of allKeys(from, to)) {
+      diff(childSpec(fields, key), from[key], to[key], [...path, key], out)
+    }
+    return
+  }
+  if (spec.kind !== 'array' || !bothArrays(remote, local)) {
+    out.push(setChange(spec, remote, local, path))
+    return
+  }
+  const [from, to] = [remote as unknown[], local as unknown[]]
+  const remoteKeys = cachedKeys(spec, from)
+  const localKeys = cachedKeys(spec, to)
+  const lists: ListPair = { remote: from, local: to, remoteKeys, localKeys }
+  diffMembers(lists, path, out)
+  to.forEach((item, i) => {
+    const key = localKeys.keys[i]!
+    const at = remoteKeys.at.get(key)
+    if (!is.undefined(at)) diff(spec.of, from[at], item, [...path, key], out)
+  })
+  diffOrder(lists, path, out)
+}
+
+/** Rolls back one whole member: it comes back, it goes away, or it gets its remote value. */
+function restoreMember(list: unknown[], source: unknown[], at: number, from: number): void {
+  if (from === -1) {
+    if (at !== -1) list.splice(at, 1)
+  } else if (at === -1) {
+    list.splice(Math.min(from, list.length), 0, source[from])
+  } else {
+    list[at] = source[from]
   }
 }
 
@@ -557,30 +632,14 @@ function restore(spec: Spec, local: unknown, remote: unknown, path: readonly str
     const source = is.array(remote) ? remote : []
     const at = indexIn(list, spec, segment)
     const from = indexIn(source, spec, segment)
-    if (rest.length > 0) {
-      if (at !== -1) list[at] = restore(spec.of, list[at], source[from], rest)
-    } else if (from === -1) {
-      if (at !== -1) list.splice(at, 1)
-    } else if (at === -1) {
-      list.splice(Math.min(from, list.length), 0, source[from])
-    } else {
-      list[at] = source[from]
-    }
+    if (rest.length === 0) restoreMember(list, source, at, from)
+    else if (at !== -1) list[at] = restore(spec.of, list[at], source[from], rest)
     return list
   }
-  const cls =
-    spec.kind === 'object' ? spec.cls : (polyClass(spec, local) ?? polyClass(spec, remote))
-  const definition = cls ? fieldsOf(cls).get(segment) : undefined
-  const base: RawObject = is.plainObject(local) ? { ...local } : {}
-  const child = restore(
-    definition ? specOf(definition) : PLAIN,
-    base[segment],
-    get(remote, segment),
-    rest,
-  )
-  if (is.undefined(child)) delete base[segment]
-  else base[segment] = child
-  return base
+  const cls = rawClass(spec, local) ?? rawClass(spec, remote)
+  const child = childSpec(cls && fieldsOf(cls), segment)
+  const value = restore(child, get(local, segment), get(remote, segment), rest)
+  return withKey(local, segment, value)
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -596,32 +655,49 @@ function toRawObject(cls: StructuredClass, values: object): RawObject {
   return raw
 }
 
-function toRaw(spec: Spec, value: unknown): unknown {
-  if (is.nullOrUndefined(value)) return spec.kind === 'leaf' && !spec.codec ? value : null
-  switch (spec.kind) {
-    case 'leaf':
-      return spec.codec ? spec.codec.serialize(value, spec.options) : value
-    case 'object':
-      if (value instanceof spec.cls) return rawOf(value)
-      if (is.plainObject(value)) return toRawObject(spec.cls, value)
-      throw new TypeError(`[millwork] ${spec.cls.type}: cannot write ${String(value)}`)
-    case 'poly': {
-      if (value instanceof Shape || value instanceof Value) {
-        const entry = [...spec.map].find(([, cls]) => value.constructor === cls)
-        if (!entry) throw new TypeError(`[millwork] ${value.constructor.name} is not in the map`)
-        return { ...(rawOf(value) as RawObject), [spec.discriminator]: entry[0] }
-      }
-      const cls = polyClass(spec, value)
-      if (!cls) {
-        throw new TypeError(`[millwork] the value has no known "${spec.discriminator}"`)
-      }
-      const key = String((value as RawObject)[spec.discriminator])
-      return { ...toRawObject(cls, value as object), [spec.discriminator]: key }
-    }
-    case 'array':
-      if (!is.array(value)) throw new TypeError('[millwork] a shape array needs an array')
-      return value.map(item => toRaw(spec.of, item))
+type NodeSpec = Spec & { kind: 'object' | 'poly' }
+
+function leafRaw(spec: Spec & { kind: 'leaf' }, value: unknown): unknown {
+  if (!spec.codec) return value
+  return is.nullOrUndefined(value) ? null : spec.codec.serialize(value, spec.options)
+}
+
+/** `true` when the value is an instance that has its own raw value. */
+function isInstance(spec: NodeSpec, value: unknown): value is Structured {
+  return spec.kind === 'object'
+    ? value instanceof spec.cls
+    : value instanceof Shape || value instanceof Value
+}
+
+function instanceRaw(spec: NodeSpec, value: Structured): unknown {
+  if (spec.kind === 'object') return rawOf(value)
+  const entry = [...spec.map].find(([, cls]) => value.constructor === cls)
+  if (!entry) throw new TypeError(`[millwork] ${value.constructor.name} is not in the map`)
+  return { ...(rawOf(value) as RawObject), [spec.discriminator]: entry[0] }
+}
+
+/** The class to write field values with. */
+function classToWrite(spec: NodeSpec, value: unknown): StructuredClass {
+  if (spec.kind === 'object') {
+    if (is.plainObject(value)) return spec.cls
+    throw new TypeError(`[millwork] ${spec.cls.type}: cannot write ${String(value)}`)
   }
+  const cls = polyClass(spec, value)
+  if (!cls) throw new TypeError(`[millwork] the value has no known "${spec.discriminator}"`)
+  return cls
+}
+
+function toRaw(spec: Spec, value: unknown): unknown {
+  if (spec.kind === 'leaf') return leafRaw(spec, value)
+  if (is.nullOrUndefined(value)) return null
+  if (spec.kind === 'array') {
+    if (!is.array(value)) throw new TypeError('[millwork] a shape array needs an array')
+    return value.map(item => toRaw(spec.of, item))
+  }
+  if (isInstance(spec, value)) return instanceRaw(spec, value)
+  const raw = toRawObject(classToWrite(spec, value), value as object)
+  if (spec.kind === 'object') return raw
+  return { ...raw, [spec.discriminator]: String((value as RawObject)[spec.discriminator]) }
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -703,7 +779,7 @@ export class RawWrite {
 export class Slot {
   readonly #spec: Spec
   readonly #binding: Binding
-  readonly #nodes = new Map<string, Structured>()
+  readonly #root: NodeRef
   readonly #refs = new Map<string, MemberRef>()
   #order: MemberRef[] = []
   readonly #values = new Map<string, { raw: unknown; value: unknown }>()
@@ -712,6 +788,7 @@ export class Slot {
   constructor(definition: Omit<FieldInput, 'name'>, binding: Binding) {
     this.#spec = specOf(definition)
     this.#binding = binding
+    this.#root = { key: '', nodes: new Map(), binding }
     if (this.#spec.kind === 'leaf') {
       throw new TypeError('[millwork] a Slot holds a shape, a polymorphic shape or a shape array')
     }
@@ -726,18 +803,16 @@ export class Slot {
       if (this.#array && this.#array.raw === raw) return this.#array.value
       const list = is.array(raw) ? raw : []
       const { keys } = cachedKeys(spec, list)
-      const order = list.map((item, i) => this.#ref(spec, list, item, i, keys[i]!))
+      const order = list.map((_, i) => this.#ref(spec, list, keys, i))
       this.#order = order
-      const members = order.map((ref, i) =>
-        this.#instance(spec.of, list[i], ref.binding, ref.key, ref.nodes),
-      )
+      const members = order.map((ref, i) => this.#instance(spec.of, list[i], ref))
       const value = ShapeArray.from(members) as ShapeArray<Structured>
       setup(value, this.#binding, spec)
       Object.freeze(value)
       this.#array = { raw, value }
       return value
     }
-    return this.#instance(spec, raw, this.#binding, '')
+    return this.#instance(spec, raw, this.#root)
   }
 
   /** The raw value to write for an assigned value, reconciled with the remote raw value. */
@@ -747,7 +822,8 @@ export class Slot {
   }
 
   /** The member at index `i`: an old member that follows its row, or a new member. */
-  #ref(spec: ArraySpec, list: readonly unknown[], raw: unknown, i: number, key: string) {
+  #ref(spec: ArraySpec, list: readonly unknown[], keys: readonly string[], i: number): MemberRef {
+    const key = keys[i]!
     const known = this.#refs.get(key)
     if (known) return known
     const before = this.#order[i]
@@ -778,7 +854,7 @@ export class Slot {
         this.#binding.write(reconcile(spec, copy, this.#binding.remote()))
       },
     }
-    const ref: MemberRef = { key, index: i, raw, nodes: new Map(), binding }
+    const ref: MemberRef = { key, index: i, raw: list[i], nodes: new Map(), binding }
     this.#refs.set(key, ref)
     return ref
   }
@@ -810,25 +886,21 @@ export class Slot {
     this.#refs.set(key, ref)
   }
 
-  #instance(
-    spec: Spec,
-    raw: unknown,
-    binding: Binding,
-    key: string,
-    nodes: Map<string, Structured> = this.#nodes,
-  ): unknown {
-    if (spec.kind === 'leaf') {
-      const hit = this.#values.get(key)
-      if (hit && hit.raw === raw) return hit.value
-      const value = spec.codec ? spec.codec.hydrate(raw, spec.options) : raw
-      this.#values.set(key, { raw, value })
-      return value
-    }
-    const cls =
-      spec.kind === 'object' ? spec.cls : spec.kind === 'poly' ? polyClass(spec, raw) : undefined
+  #leaf(spec: Spec & { kind: 'leaf' }, raw: unknown, key: string): unknown {
+    const hit = this.#values.get(key)
+    if (hit && hit.raw === raw) return hit.value
+    const value = spec.codec ? spec.codec.hydrate(raw, spec.options) : raw
+    this.#values.set(key, { raw, value })
+    return value
+  }
+
+  #instance(spec: Spec, raw: unknown, { key, nodes, binding }: NodeRef): unknown {
+    if (spec.kind === 'leaf') return this.#leaf(spec, raw, key)
+    const cls = rawClass(spec, raw)
     if (!cls) return undefined
-    if (cls.kind === 'value')
-      return this.#instance(classSpec(cls), raw, binding, `${key}\u0000${cls.type}`)
+    if (cls.kind === 'value') {
+      return this.#instance(classSpec(cls), raw, { key: `${key}\u0000${cls.type}`, nodes, binding })
+    }
     let node = nodes.get(cls.type)
     if (!node) nodes.set(cls.type, (node = new cls(new Bound(binding))))
     return node
@@ -867,11 +939,7 @@ function readField(node: Structured, name: string): unknown {
 
 function writeRaw(node: Structured, name: string, raw: unknown): void {
   const { binding, spec } = state(node)
-  const current = binding.read()
-  const next: RawObject = is.plainObject(current) ? { ...current } : {}
-  if (is.undefined(raw)) delete next[name]
-  else next[name] = raw
-  binding.write(reconcile(spec, next, binding.remote()))
+  binding.write(reconcile(spec, withKey(binding.read(), name, raw), binding.remote()))
 }
 
 function writeField(node: Structured, name: string, value: unknown): void {
@@ -1082,8 +1150,7 @@ export class ShapeArray<T> extends Array<T> implements Tracked {
   /** Moves the member at one index to another index. */
   move(from: number, to: number): void {
     this.#edit(list => {
-      const [item] = list.splice(from, 1)
-      list.splice(to, 0, item)
+      list.splice(to, 0, ...list.splice(from, 1))
     })
   }
 
@@ -1162,54 +1229,57 @@ export interface Issue {
   readonly path: ReadonlyArray<string | number>
 }
 
-/** Checks a raw value against a spec. It gives each issue with its path. */
-function check(spec: Spec, raw: unknown, path: Array<string | number>): Issue[] {
-  const where = path.length > 0 ? path.join('.') : 'value'
-  switch (spec.kind) {
-    case 'leaf': {
-      if (spec.value) return check(objectSpec(spec.value), raw, path)
-      if (!spec.codec) return []
-      try {
-        parseWith(spec.codec, raw, spec.options)
-        return []
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error)
-        return [{ message: `[millwork] ${where}: ${reason}`, path }]
-      }
-    }
-    case 'array':
-      if (!is.array(raw)) return [{ message: `[millwork] ${where}: not an array`, path }]
-      return raw.flatMap((item, i) => check(spec.of, item, [...path, i]))
-    case 'poly': {
-      const cls = polyClass(spec, raw)
-      if (!cls) {
-        return [
-          {
-            message: `[millwork] ${where}: unknown ${spec.discriminator}`,
-            path: [...path, spec.discriminator],
-          },
-        ]
-      }
-      return check(objectSpec(cls), raw, path)
-    }
-    case 'object': {
-      if (!is.plainObject(raw)) return [{ message: `[millwork] ${where}: not an object`, path }]
-      return [...fieldsOf(spec.cls).values()].flatMap(definition => {
-        const item = raw[definition.name]
-        const at = [...path, definition.name]
-        if (is.nullOrUndefined(item)) {
-          return definition.optional
-            ? []
-            : [{ message: `[millwork] ${at.join('.')}: required`, path: at }]
-        }
-        const broken = definition.rules ? checkRules(definition.rules, item, at) : []
-        return [...broken, ...check(specOf(definition), item, at)]
-      })
-    }
+type Path = Array<string | number>
+
+const issueAt = (path: Path, message: string, at: Path = path): Issue => ({
+  message: `[millwork] ${path.length > 0 ? path.join('.') : 'value'}: ${message}`,
+  path: at,
+})
+
+/** The issues of a raw value that has no class: a codec field, or an unknown discriminator. */
+function leafIssues(spec: Spec, raw: unknown, path: Path): Issue[] {
+  if (spec.kind === 'poly') {
+    return [issueAt(path, `unknown ${spec.discriminator}`, [...path, spec.discriminator])]
+  }
+  if (spec.kind !== 'leaf' || !spec.codec) return []
+  try {
+    parseWith(spec.codec, raw, spec.options)
+    return []
+  } catch (error) {
+    return [issueAt(path, error instanceof Error ? error.message : String(error))]
   }
 }
 
+/** Checks a raw value against a spec. It gives each issue with its path. */
+function check(spec: Spec, raw: unknown, path: Path): Issue[] {
+  if (spec.kind === 'array') {
+    if (!is.array(raw)) return [issueAt(path, 'not an array')]
+    return raw.flatMap((item, i) => check(spec.of, item, [...path, i]))
+  }
+  const cls = spec.kind === 'leaf' ? spec.value : rawClass(spec, raw)
+  if (!cls) return leafIssues(spec, raw, path)
+  if (!is.plainObject(raw)) return [issueAt(path, 'not an object')]
+  return [...fieldsOf(cls).values()].flatMap(definition => {
+    const item = raw[definition.name]
+    const at = [...path, definition.name]
+    if (is.nullOrUndefined(item)) return definition.optional ? [] : [issueAt(at, 'required')]
+    const broken = definition.rules ? checkRules(definition.rules, item, at) : []
+    return [...broken, ...check(specOf(definition), item, at)]
+  })
+}
+
 type RuleName = keyof FieldRules
+
+// The float division accepts a calculated number: `0.1 * 7` is 0.7000000000000001. The exact
+// division accepts a decimal: `19.99 / 0.01` is 1998.9999999999998 in floats.
+function isMultiple(raw: number, of: number): boolean {
+  if (Number.isInteger(raw / of)) return true
+  if (!Number.isFinite(raw) || !Number.isFinite(of) || of === 0) return false
+  const a = numberToParts(raw)
+  const b = numberToParts(of)
+  const scale = Math.max(a.scale, b.scale)
+  return rescale(a, scale) % rescale(b, scale) === 0n
+}
 
 const RULES: ReadonlyArray<[RuleName, (raw: unknown, limit: number & string) => boolean]> = [
   ['minLength', (raw, n) => !is.string(raw) || [...raw].length >= n],
@@ -1219,7 +1289,7 @@ const RULES: ReadonlyArray<[RuleName, (raw: unknown, limit: number & string) => 
   ['maximum', (raw, n) => !is.number(raw) || raw <= n],
   ['exclusiveMinimum', (raw, n) => !is.number(raw) || raw > n],
   ['exclusiveMaximum', (raw, n) => !is.number(raw) || raw < n],
-  ['multipleOf', (raw, n) => !is.number(raw) || Number.isInteger(raw / n)],
+  ['multipleOf', (raw, n) => !is.number(raw) || isMultiple(raw, n)],
   ['minItems', (raw, n) => !is.array(raw) || raw.length >= n],
   ['maxItems', (raw, n) => !is.array(raw) || raw.length <= n],
 ]

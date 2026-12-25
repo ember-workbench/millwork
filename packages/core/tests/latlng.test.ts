@@ -33,3 +33,10 @@ conformance(latlng, {
     5,
   ],
 })
+
+test('latlng writes a string that it can read, also for a very small number', () => {
+  const at = { lat: 0.0000001, lng: -0.00000025 }
+  const raw = latlng.serialize(at, { wire: 'string' })
+  expect(raw).toBe('0.0000001,-0.00000025')
+  expect(latlng.hydrate(raw)).toEqual(at)
+})

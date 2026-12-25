@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { Shape, Slot, field, rawOf, type ShapeArray } from '../../src/index.js'
+import { Shape, Slot, field, rawOf, shape, type ShapeArray } from '../../src/index.js'
 import { withinCpu } from '../cpu-time.js'
 
 class Item extends Shape {
@@ -144,4 +144,17 @@ describe('a keyed shape array with 10k members', () => {
     timed(() => o.items.move(0, 9999))
     expect(timed(() => o.changes())).toHaveLength(2)
   })
+})
+
+test('a move from an index that has no member changes nothing', () => {
+  const Row = shape({ type: 'move-row', fields: [{ name: 'sku' }] })
+  const Table = shape({
+    type: 'move-table',
+    fields: [{ name: 'rows', shape: Row, array: true, key: 'sku' }],
+  })
+  const raw = { rows: [{ sku: 'a' }, { sku: 'b' }] }
+  const table = Table.fromRaw(raw) as Shape & { rows: ShapeArray<Shape> }
+  table.rows.move(5, 0)
+  expect(rawOf(table)).toEqual(raw)
+  expect(table.isDirty).toBe(false)
 })

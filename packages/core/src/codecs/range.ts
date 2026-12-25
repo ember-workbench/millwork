@@ -61,44 +61,21 @@ export function rangeOf<R, V, O>(
         ? a.empty === b.empty
         : a.bounds === b.bounds && same(a.start, b.start) && same(a.end, b.end),
     parse(raw, options) {
-      const bounds = options?.bounds ?? '[)'
-      let start: unknown
-      let end: unknown
-      if (is.string(raw) && (raw === 'empty' || /^[[(]/.test(raw))) {
-        if (raw === 'empty') return { start: null, end: null, bounds: '()', empty: true }
-        const literal = parsePostgres(raw)
-        return {
-          start: point(literal.start, options),
-          end: point(literal.end, options),
-          bounds: literal.bounds,
-          empty: false,
-        }
+      if (raw === 'empty') return { start: null, end: null, bounds: '()', empty: true }
+      const { start, end, bounds } = ends(raw)
+      return {
+        start: point(start, options),
+        end: point(end, options),
+        bounds: bounds ?? options?.bounds ?? '[)',
+        empty: false,
       }
-      if (is.string(raw)) {
-        const parts = raw.split('/')
-        if (parts.length !== 2) fail('range: not an ISO interval')
-        ;[start, end] = parts
-      } else if (is.array(raw)) {
-        if (raw.length !== 2) fail('range: not a pair')
-        ;[start, end] = raw
-      } else if (is.plainObject(raw)) {
-        ;({ start, end } = raw as Record<string, unknown>)
-      } else fail('range: not a range')
-      return { start: point(start, options), end: point(end, options), bounds, empty: false }
     },
     format(value, options) {
       const wire = options?.wire ?? 'object'
       const start = write(value.start, options)
       const end = write(value.end, options)
-      if (wire === 'postgres') {
-        if (value.empty) return 'empty'
-        return `${value.bounds[0]}${quote(start)},${quote(end)}${value.bounds[1]}`
-      }
-      if (value.empty) throw new RangeError(`range: the ${wire} form cannot hold an empty range`)
-      const bounds = options?.bounds ?? '[)'
-      if (value.bounds !== bounds) {
-        throw new RangeError(`range: the ${wire} form has bounds ${bounds}, not ${value.bounds}`)
-      }
+      if (wire === 'postgres') return writePostgres(value, start, end)
+      checkForm(value, wire, options?.bounds ?? '[)')
       if (wire === 'tuple') return [start, end]
       if (wire === 'iso') return `${start ?? '..'}/${end ?? '..'}`
       return { start, end }
@@ -106,33 +83,81 @@ export function rangeOf<R, V, O>(
   })
 }
 
+/** The raw ends of a range. Only the Postgres form has bounds. */
+interface Ends {
+  start?: unknown
+  end?: unknown
+  bounds?: Bounds
+}
+
+// Splits a raw range of any form.
+function ends(raw: unknown): Ends {
+  if (is.string(raw)) {
+    return /^[[(]/.test(raw) ? parsePostgres(raw) : pair(raw.split('/'), 'an ISO interval')
+  }
+  if (is.array(raw)) return pair(raw, 'a pair')
+  if (!is.plainObject(raw)) fail('range: not a range')
+  const { start, end } = raw as Record<string, unknown>
+  return { start, end }
+}
+
+function pair(parts: unknown[], form: string): Ends {
+  if (parts.length !== 2) fail(`range: not ${form}`)
+  const [start, end] = parts
+  return { start, end }
+}
+
+// Throws when a form that has no bounds cannot hold the range.
+function checkForm(value: Range<unknown>, wire: string, bounds: Bounds): void {
+  if (value.empty) throw new RangeError(`range: the ${wire} form cannot hold an empty range`)
+  if (value.bounds !== bounds) {
+    throw new RangeError(`range: the ${wire} form has bounds ${bounds}, not ${value.bounds}`)
+  }
+}
+
+function writePostgres(value: Range<unknown>, start: unknown, end: unknown): string {
+  if (value.empty) return 'empty'
+  return `${value.bounds[0]}${quote(start)},${quote(end)}${value.bounds[1]}`
+}
+
 // Reads a Postgres range literal such as `[a,b)` or `("x,y",]`.
-function parsePostgres(text: string): { start?: string; end?: string; bounds: Bounds } {
-  const lower = text[0]
+function parsePostgres(text: string): Ends {
   const upper = text.at(-1)
   if (upper !== ']' && upper !== ')') fail('range: no upper bound')
-  const values: Array<string | undefined> = []
-  let current: string | undefined
-  let quoted = false
-  const body = text.slice(1, -1)
+  const values = splitLiteral(text.slice(1, -1))
+  if (values?.length !== 2) fail('range: not a Postgres range literal')
+  return { start: values[0], end: values[1], bounds: `${text[0]}${upper}` as Bounds }
+}
+
+// Splits at each comma that is not in quotes. An end with no text is `undefined`. It gives
+// `undefined` when a quote does not close.
+function splitLiteral(body: string): Array<string | undefined> | undefined {
+  const values: Array<string | undefined> = [undefined]
+  const add = (text: string) => values.push((values.pop() ?? '') + text)
   for (let i = 0; i < body.length; i++) {
     const char = body[i] as string
-    if (quoted) {
-      if (char === '\\') current += body[++i] ?? ''
-      else if (char === '"' && body[i + 1] === '"') current += body[++i]
-      else if (char === '"') quoted = false
-      else current += char
-    } else if (char === '"') {
-      quoted = true
-      current ??= ''
-    } else if (char === ',') {
-      values.push(current)
-      current = undefined
-    } else current = (current ?? '') + char
+    if (char === ',') values.push(undefined)
+    else if (char === '"') {
+      const quoted = readQuoted(body, i + 1)
+      if (!quoted) return undefined
+      add(quoted.text)
+      i = quoted.close
+    } else add(char)
   }
-  values.push(current)
-  if (quoted || values.length !== 2) fail('range: not a Postgres range literal')
-  return { start: values[0], end: values[1], bounds: `${lower}${upper}` as Bounds }
+  return values
+}
+
+// Reads quoted text from `at` to the quote that closes it. `\\x` is `x`, and `""` is one quote.
+function readQuoted(body: string, at: number): { text: string; close: number } | undefined {
+  let text = ''
+  for (let i = at; i < body.length; i++) {
+    const char = body[i] as string
+    const doubled = char === '"' && body[i + 1] === '"'
+    if (char === '"' && !doubled) return { text, close: i }
+    if (doubled || char === '\\') text += body[++i] ?? ''
+    else text += char
+  }
+  return undefined
 }
 
 function quote(raw: unknown): string {

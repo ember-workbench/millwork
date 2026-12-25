@@ -32,6 +32,14 @@ export function currencyExponent(code: string): number | undefined {
   return EXPONENTS.get(code)
 }
 
+// The scale to use: the given one, else the exponent of the currency.
+function scaleOf(currency: string, scale: number | undefined): number {
+  const resolved = scale ?? currencyExponent(currency)
+  if (is.undefined(resolved)) throw new RangeError(`unknown currency: ${currency}`)
+  if (!Number.isInteger(resolved) || resolved < 0) throw new RangeError(`not a scale: ${resolved}`)
+  return resolved
+}
+
 const CODE = /^[A-Z]{3}$/
 
 /**
@@ -52,11 +60,7 @@ export class Money {
     if (!is.string(currency) || !CODE.test(currency)) {
       throw new RangeError(`not a currency code: ${String(currency)}`)
     }
-    const resolved = scale ?? currencyExponent(currency)
-    if (is.undefined(resolved)) throw new RangeError(`unknown currency: ${currency}`)
-    if (!Number.isInteger(resolved) || resolved < 0) {
-      throw new RangeError(`not a scale: ${resolved}`)
-    }
+    const resolved = scaleOf(currency, scale)
     this.amount = amount
     this.currency = currency
     this.scale = resolved
