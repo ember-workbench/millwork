@@ -4,7 +4,14 @@ import is from '@sindresorhus/is'
 
 import { ContractError, type Contract, type Operation, type Source } from '../ir.js'
 import { camel, pascal } from '../names.js'
-import { child, localResolver, parseDocument, SchemaWalker, type Schema } from './schema.js'
+import {
+  child,
+  localResolver,
+  parseDocument,
+  SchemaWalker,
+  type Schema,
+  type WalkerOptions,
+} from './schema.js'
 
 export { parseDocument, type Schema } from './schema.js'
 
@@ -37,8 +44,9 @@ export class OpenApiReader extends SchemaWalker {
   constructor(
     readonly document: Schema,
     file: string,
+    options: WalkerOptions = {},
   ) {
-    super(localResolver(document, file, SCHEMA_PREFIX))
+    super(localResolver(document, file, SCHEMA_PREFIX), options)
   }
 
   readAll(): void {
@@ -105,13 +113,13 @@ export class OpenApiReader extends SchemaWalker {
 }
 
 /** Reads an OpenAPI 3.0 or 3.1 document. The result is not classified yet. */
-export function readOpenApi(text: string, file: string): Contract {
+export function readOpenApi(text: string, file: string, options: WalkerOptions = {}): Contract {
   const document = parseDocument(text, file)
   const version = document['openapi']
   if (!is.string(version) || !/^3\.[01]\./.test(version)) {
     throw new ContractError('only OpenAPI 3.0 and 3.1 are supported', { file, pointer: '/openapi' })
   }
-  const reader = new OpenApiReader(document, file)
+  const reader = new OpenApiReader(document, file, options)
   reader.readAll()
   const info = document['info'] as Schema | undefined
   return {

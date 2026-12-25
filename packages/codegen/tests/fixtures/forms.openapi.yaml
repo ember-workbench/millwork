@@ -1,0 +1,99 @@
+# Request bodies with each kind of form field, and with each kind of schema logic.
+openapi: 3.1.0
+info:
+  title: Forms
+  version: 1.0.0
+paths:
+  /bookings:
+    post:
+      operationId: createBooking
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewBooking' }
+      responses:
+        '201': { description: Created. }
+  /profile:
+    put:
+      operationId: replaceProfile
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Profile' }
+      responses:
+        '204': { description: Saved. }
+components:
+  schemas:
+    Room: { type: string, enum: [single, double, suite] }
+    Country: { type: string, enum: [CA, US, MX, FR, DE] }
+    Extra: { type: string, enum: [breakfast, late_checkout] }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties: { amount: { type: string }, currency: { type: string } }
+    Guest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        age: { type: integer, minimum: 0, maximum: 120 }
+        child: { type: boolean }
+      dependentRequired: { child: [age] }
+    Address:
+      type: object
+      required: [city, country]
+      properties:
+        city: { type: string, minLength: 2 }
+        country: { $ref: '#/components/schemas/Country' }
+        zip: { type: string }
+      if: { properties: { country: { const: US } }, required: [country] }
+      then: { properties: { zip: { pattern: '^[0-9]{5}$' } }, required: [zip] }
+    Card:
+      type: object
+      required: [type, last4]
+      properties:
+        type: { const: card }
+        last4: { type: string, pattern: '^[0-9]{4}$' }
+    Invoice:
+      type: object
+      required: [type, email]
+      properties:
+        type: { const: invoice }
+        email: { type: string, format: email }
+    NewBooking:
+      type: object
+      required: [id, room, arrival, nights, guests, address, payment, terms]
+      properties:
+        id: { type: string, readOnly: true }
+        room: { $ref: '#/components/schemas/Room' }
+        arrival: { type: string, format: date, description: 'The "first" day & <night> {{x}}.' }
+        callAt: { type: string, format: date-time }
+        nights: { type: integer, minimum: 1, default: 1 }
+        extras: { type: array, items: { $ref: '#/components/schemas/Extra' } }
+        guests: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Guest' } }
+        address: { title: Home address, $ref: '#/components/schemas/Address' }
+        budget: { $ref: '#/components/schemas/Money' }
+        payment:
+          oneOf:
+            - { $ref: '#/components/schemas/Card' }
+            - { $ref: '#/components/schemas/Invoice' }
+          discriminator:
+            propertyName: type
+            mapping:
+              card: '#/components/schemas/Card'
+              invoice: '#/components/schemas/Invoice'
+        business: { type: boolean }
+        terms: { type: boolean }
+        tags: { type: array, items: { type: string } }
+        notes: { type: string, maxLength: 500 }
+      allOf:
+        - if: { properties: { business: { const: true } }, required: [business] }
+          then:
+            required: [company]
+            properties: { company: { type: string, title: Company name } }
+    Profile:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        website: { type: [string, 'null'], format: uri }

@@ -8,6 +8,8 @@ One OpenAPI 3.0 or 3.1, JSON:API, GraphQL or JSON Schema (2020-12 or draft-07) c
 - **Millwork** shape and value classes, with the contract rules.
 - **[real-enums](https://ember-workbench.dev/real-enums/)** classes.
 - **[Formwright](https://ember-workbench.dev/ember-formwright/)** validators (Standard Schema).
+  The opt-in target `formwright-forms` also writes a Glimmer form for each input type. It needs
+  `@ember-formwright/ember` and `@ember-formwright/json-schema`, 4.4 or later.
 - **[harnessed](https://ember-workbench.dev/harnessed/)** factories, mock state and API harnesses.
 - Request builders, and for REST and GraphQL a handler that turns each response into JSON:API.
   A JSON Schema has no operations, so it gives no requests and no API harnesses.
@@ -54,7 +56,7 @@ A TypeScript config needs Node 22.18 or later. On an older Node, use `millwork.c
 | --------------- | -------------------------------------------------------------------------------------------- |
 | `source`        | `{ path, kind? }`. With no kind, codegen reads the file and decides by its keys.             |
 | `out`           | The output directory. The default is `app/generated`.                                        |
-| `targets`       | The emitters: `warp-drive`, `millwork`, `real-enums`, `formwright`, `harnessed`.             |
+| `targets`       | `warp-drive`, `millwork`, `real-enums`, `formwright`, `harnessed`, `formwright-forms`.       |
 | `door`          | `'schema-record'` (the default) or `'legacy'`.                                               |
 | `dates`         | The Millwork date package, such as `@millwork-ts/temporal`. There is no default.             |
 | `scalars`       | GraphQL custom scalars to codecs: `{ DateTime: 'datetime' }`.                                |

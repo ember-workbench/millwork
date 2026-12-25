@@ -5,9 +5,15 @@ import { key } from '../names.js'
 
 /** The imports of one module. */
 export class Imports {
+  private readonly defaults = new Map<string, string>()
   private readonly values = new Map<string, Set<string>>()
   private readonly types = new Map<string, Set<string>>()
   private readonly sideEffects = new Set<string>()
+
+  /** Adds a default import: `import name from 'from'`. */
+  default(from: string, name: string): void {
+    this.defaults.set(from, name)
+  }
 
   /** Adds a value import: `import { name } from 'from'`. */
   value(from: string, ...names: string[]): void {
@@ -29,7 +35,14 @@ export class Imports {
   }
 
   toString(): string {
-    const froms = [...new Set([...this.values.keys(), ...this.types.keys(), ...this.sideEffects])]
+    const froms = [
+      ...new Set([
+        ...this.defaults.keys(),
+        ...this.values.keys(),
+        ...this.types.keys(),
+        ...this.sideEffects,
+      ]),
+    ]
     froms.sort((a, b) => Number(isLocal(a)) - Number(isLocal(b)) || a.localeCompare(b))
     const lines: string[] = []
     // An empty line comes before the first local import, when there are package imports.
@@ -43,6 +56,7 @@ export class Imports {
 
   private linesOf(from: string): string[] {
     const lines = this.sideEffects.has(from) ? [`import '${from}'`] : []
+    if (this.defaults.has(from)) lines.push(`import ${this.defaults.get(from)} from '${from}'`)
     const values = [...(this.values.get(from) ?? [])].sort()
     const types = [...(this.types.get(from) ?? [])].filter(t => !values.includes(t)).sort()
     if (values.length > 0) {

@@ -5,6 +5,7 @@ import { posix } from 'node:path'
 import is from '@sindresorhus/is'
 
 import { ContractError, type Source } from '../ir.js'
+import { SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_ONE } from './keywords.js'
 import {
   atPointer,
   parseDocument,
@@ -26,23 +27,6 @@ export interface Location {
 
 /** The keywords that the IR cannot hold. The reader warns and continues (FR-10). */
 const UNSUPPORTED = ['if', 'then', 'else', 'patternProperties', 'prefixItems', '$dynamicRef']
-/** The keywords with a map of subschemas: the keys are names, not keywords. */
-const SCHEMA_MAPS = ['properties', '$defs', 'definitions', 'patternProperties', 'dependentSchemas']
-/** The keywords with one subschema. */
-const SCHEMA_ONE = [
-  'items',
-  'additionalProperties',
-  'not',
-  'if',
-  'then',
-  'else',
-  'contains',
-  'propertyNames',
-  'unevaluatedItems',
-  'unevaluatedProperties',
-]
-/** The keywords with a list of subschemas. */
-const SCHEMA_LISTS = ['allOf', 'anyOf', 'oneOf', 'prefixItems']
 
 function escape(part: string): string {
   return part.replaceAll('~', '~0').replaceAll('/', '~1')
@@ -174,12 +158,17 @@ export class FileGraph {
     return { file, pointer }
   }
 
-  /** One warning for each schema with keywords that the IR cannot hold (FR-10). */
-  warnings(): string[] {
+  /**
+   * One warning for each schema with keywords that the IR cannot hold (FR-10). `held` has the
+   * keywords that the run can use.
+   */
+  warnings(held: readonly string[] = []): string[] {
     const messages: string[] = []
     for (const [file, document] of this.documents) {
       eachSchema(document, '', (schema, pointer) => {
-        const found = UNSUPPORTED.filter(word => !is.undefined(schema[word]))
+        const found = UNSUPPORTED.filter(
+          word => !held.includes(word) && !is.undefined(schema[word]),
+        )
         if (found.length === 0) return
         const verb = found.length === 1 ? 'is' : 'are'
         messages.push(

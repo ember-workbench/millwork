@@ -15,6 +15,10 @@ export interface JsonSchemaOptions {
   readonly path?: string
   /** Gets each warning. */
   readonly warn?: (message: string) => void
+  /** Keeps the parts that the IR has no form for (see `WalkerOptions`). */
+  readonly keepSchemas?: boolean
+  /** The keywords that each target of the run can use: they give no warning. */
+  readonly held?: readonly string[]
 }
 
 /** A JSON Schema dialect that the reader accepts. */
@@ -112,8 +116,9 @@ export async function readJsonSchema(
     refSiblings: dialect !== 'draft-07',
     inferDiscriminator: true,
     definitionNames: true,
+    keepSchemas: options.keepSchemas,
   })
-  for (const message of graph.warnings()) options.warn?.(message)
+  for (const message of graph.warnings(options.held)) options.warn?.(message)
   walker.readDefinitions()
   const name = rootName(document, file)
   if (hasRootType(document)) readRoot(walker, document, prefix, { file, pointer: '' })

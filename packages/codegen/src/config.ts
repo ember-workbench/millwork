@@ -3,8 +3,10 @@ import is from '@sindresorhus/is'
 import type { CodecRef, ObjectKind, SourceKind } from './ir.js'
 
 /** The emitters. */
-export type Target = 'warp-drive' | 'millwork' | 'real-enums' | 'formwright' | 'harnessed'
+export type Target =
+  'warp-drive' | 'millwork' | 'real-enums' | 'formwright' | 'harnessed' | 'formwright-forms'
 
+/** The emitters of a config with no `targets`. `formwright-forms` is opt-in: it is not here. */
 export const ALL_TARGETS: readonly Target[] = [
   'warp-drive',
   'millwork',
@@ -23,7 +25,10 @@ export interface Config {
   source: { kind?: SourceKind; path: string }
   /** The output directory. The default is `app/generated`. */
   out?: string
-  /** The emitters to run. The default is all of them. */
+  /**
+   * The emitters to run. The default is all of them, but not `'formwright-forms'`: that one writes
+   * a Glimmer form for each input type, and the app needs `@ember-formwright/json-schema`.
+   */
   targets?: Target[]
   /** The WarpDrive door (ADR 0014). The default is `'schema-record'`. */
   door?: 'schema-record' | 'legacy'
