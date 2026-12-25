@@ -167,6 +167,27 @@ describe('paths', () => {
   })
 })
 
+test('the $ref of a response can name another $ref, but not itself', async () => {
+  const responses = {
+    First: { $ref: '#/components/responses/Second' },
+    Second: { content: { 'application/json': { schema: ref('Order') } } },
+    Loop: { $ref: '#/components/responses/Loop' },
+  }
+  const read = (name: string) => {
+    const get = { responses: { 200: { $ref: `#/components/responses/${name}` } } }
+    const schemas = { Order: { type: 'object', properties: { id: { type: 'string' } } } }
+    const text = JSON.stringify({
+      openapi: '3.0.3',
+      paths: { '/orders': { get } },
+      components: { schemas, responses },
+    })
+    return readContract({ source: { path: 'api.json' } }, { read: () => text })
+  }
+  const contract = await read('First')
+  expect(contract.operations[0]!.response).toEqual({ kind: 'ref', name: 'Order' })
+  await expect(read('Loop')).rejects.toThrow('$ref names itself: #/components/responses/Loop')
+})
+
 test('a response and a request body can be a $ref', async () => {
   const Order = { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
   const content = { 'application/json': { schema: ref('Order') } }

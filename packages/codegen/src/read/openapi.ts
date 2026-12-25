@@ -46,11 +46,18 @@ export class OpenApiReader extends SchemaWalker {
     this.readOperations()
   }
 
-  /** A request body or a response, or the one that its `$ref` names. */
+  /** A request body or a response, or the one that its `$ref` names. That one can be a `$ref` too. */
   target(node: unknown, at: Source): Schema | undefined {
     if (!is.plainObject(node)) return undefined
-    const { $ref: ref } = node as Schema
-    return is.string(ref) ? this.resolve(ref, at).schema : (node as Schema)
+    let schema = node as Schema
+    const seen = new Set<string>()
+    while (is.string(schema['$ref'])) {
+      const ref = schema['$ref']
+      if (seen.has(ref)) throw new ContractError(`$ref names itself: ${ref}`, at)
+      seen.add(ref)
+      schema = this.resolve(ref, at).schema
+    }
+    return schema
   }
 
   /** The JSON schema of the first JSON media type in a `content` map. */
