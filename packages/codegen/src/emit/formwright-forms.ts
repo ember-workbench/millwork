@@ -370,10 +370,10 @@ const FORM_ARGS = [
 ].join('\n')
 
 /** The start of the template of a form, to its fields. */
-const templateStart = (onSubmit: string): readonly string[] => [
+const templateStart = (model: string, onSubmit: string): readonly string[] => [
   '  <template>',
   '    <Form',
-  '      @model={{@model}}',
+  `      @model={{${model}}}`,
   '      @name={{@name}}',
   '      @adapter={{pojoAdapter}}',
   '      @validator={{this.validator}}',
@@ -429,7 +429,9 @@ function componentSource(
     `export class ${name}Form extends Component<${name}FormSignature> {`,
     `  validator = ${validator}<${modelName(object)}>(${schema.text}, { context: this })`,
     '',
-    ...templateStart(grouped ? 'this.validator.saver @onSubmit' : '@onSubmit'),
+    ...(grouped
+      ? templateStart('this.validator.open @model', 'this.validator.saver @onSubmit')
+      : templateStart('@model', '@onSubmit')),
     ...fields,
     ...TEMPLATE_END,
     '}',
@@ -527,6 +529,13 @@ class FormWriter {
   /** A property with its edit. The form reads `null` in more places than the other targets. */
   private propertyOf(owner: string, field: Field): Property {
     const edit = this.fixedEdit(owner, field) ?? this.typeEdit(field.type)
+    const property = this.readNull(field, edit)
+    // Each object has a value for `constructor`, so a form cannot see that this group is empty.
+    const isHidden = field.name in Object.prototype && isLooseObject(property)
+    return isHidden ? { field, edit: { kind: 'open' } } : property
+  }
+
+  private readNull(field: Field, edit: Edit): Property {
     const { form } = field
     if (!form || (edit.kind === 'leaf' && !form.allowed)) return { field, edit }
     const { nullable, limits } = form
@@ -1069,6 +1078,10 @@ function isEmptyGroup({ field, edit }: Property): boolean {
 const isRendered = (edit: Edit) =>
   edit.kind === 'union' || (edit.kind === 'schema' && isRawObject(edit.schema))
 
+/** `true` for an object that can be empty, in a nested form or in `<SchemaFields>`. */
+const isLooseObject = (property: Property) =>
+  isEmptyGroup(property) || (isRendered(property.edit) && isLoose(property.field))
+
 /** `true` for a value from a list of allowed values that the reader found for the form. */
 const isAllowedValue = (edit: Edit) =>
   (edit.kind === 'enum' && !edit.text) || (edit.kind === 'leaf' && edit.mustBeOn === true)
@@ -1080,7 +1093,7 @@ function canBeLeftOut(property: Property): boolean {
   const { field, edit } = property
   if (isList(edit) && field.nullable) return (field.rules?.minItems ?? 0) > 0
   if (isAllowedValue(edit)) return field.optional && !field.nullable
-  return isEmptyGroup(property) || (isRendered(edit) && isLoose(field))
+  return isLooseObject(property)
 }
 
 /** The comment of the function that makes a new model. */

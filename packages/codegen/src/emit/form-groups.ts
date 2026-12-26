@@ -53,20 +53,30 @@ export const LIST_OF = `<M extends object, K extends string & keyof M>(
 
 /** The names of the helpers in the module. */
 export const GROUP_HELPERS = [
-  'newGroups',
+  'serverJson',
+  'startJson',
   'LEFT_OUT',
   'isJson',
   'isGroup',
   'isSame',
-  'rememberGroup',
-  'groupOf',
+  'has',
+  'read',
   'partsOf',
   'schemasOf',
+  'itemsOf',
+  'namesIn',
+  'isCopied',
+  'remember',
+  'rememberStart',
+  'groupOf',
   'isConstant',
-  'isUnseen',
-  'isStart',
+  'isChosen',
+  'mustBeOn',
+  'isOffAgain',
   'weightOf',
+  'weightOfOff',
   'weightIn',
+  'isUntouched',
   'insteadOfGroup',
   'insteadOf',
   'jsonOf',
@@ -78,8 +88,11 @@ export const GROUP_HELPERS = [
 export const GROUP_SOURCE = `/** A JSON object. */
 type Json = Record<string, unknown>
 
-/** Each group that a form made: its start values, and the value that it is in place of. */
-const newGroups = new WeakMap<object, { start: Map<string, unknown>; before: unknown }>()
+/** The JSON that the server has for each object of a model: at the start, and after each save. */
+const serverJson = new WeakMap<object, Json>()
+
+/** The start values of each group that a form made. */
+const startJson = new WeakMap<object, Json>()
 
 /** In place of a value that the JSON does not have. */
 const LEFT_OUT = Symbol('left out')
@@ -91,29 +104,15 @@ const isJson = (value: unknown): value is Json =>
 const isGroup = (value: unknown, schemas: readonly Json[]): value is Json =>
   isJson(value) && schemas.some(({ properties }) => isJson(properties))
 
-const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const isSame = (a: unknown, b: unknown): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b)
 
-/** Remembers a new group and each group in it. */
-function rememberGroup(group: unknown, before?: unknown): void {
-  if (!isJson(group)) return
-  newGroups.set(group, { start: new Map(Object.entries(group)), before })
-  Object.values(group).forEach(inner => rememberGroup(inner))
-}
+/** \`true\` when an object has a property. A name of \`Object.prototype\` must be its own. */
+const has = (value: object, name: PropertyKey): boolean =>
+  Object.hasOwn(value, name) || (name in value && !(name in Object.prototype))
 
-/** The object of a nested form. When the model has none, or \`null\`, it gets a new one. */
-function groupOf<M extends object, K extends keyof M>(
-  model: M,
-  name: K,
-  make: () => NonNullable<M[K]>,
-): NonNullable<M[K]> {
-  const value = get(model, name)
-  if (value !== null && value !== undefined) return value
-  const group = make()
-  rememberGroup(group, value)
-  // A plain write: \`set\` in a render is an error.
-  model[name] = group
-  return group
-}
+const read = (value: Json | undefined, name: string): unknown =>
+  value && has(value, name) ? value[name] : undefined
 
 /** A schema and each part of it that is for the same value. */
 function partsOf(schema: unknown): Json[] {
@@ -130,123 +129,253 @@ const schemasOf = (schemas: readonly Json[], name: string): Json[] =>
     isJson(properties) && Object.hasOwn(properties, name) ? partsOf(properties[name]) : [],
   )
 
-/**
- * \`true\` for the value of a constant, which has no field. \`true\` is a checkbox that is on, and the
- * constant of a branch is a choice.
- */
+const itemsOf = (schemas: readonly Json[]): Json[] =>
+  schemas.flatMap(schema => partsOf(schema['items']))
+
+/** The names in an object: its own, and each accessor that a schema names (\`@tracked\`). */
+function namesIn(value: Json, schemas: readonly Json[]): string[] {
+  const known = schemas.flatMap(({ properties }) => Object.keys(isJson(properties) ? properties : {}))
+  return [...new Set([...Object.keys(value), ...known.filter(name => has(value, name))])]
+}
+
+/** \`true\` for an object to copy. A file, or a record with no field, stays the same object. */
+const isCopied = (value: unknown, schemas: readonly Json[]): value is Json =>
+  isJson(value) && (schemas.length > 0 || Object.getPrototypeOf(value) === Object.prototype)
+
+/** A copy of the JSON of a value from the server. It remembers the copy of each object. */
+function remember(value: unknown, schemas: readonly Json[]): unknown {
+  if (Array.isArray(value)) return value.map(item => remember(item, itemsOf(schemas)))
+  if (!isCopied(value, schemas)) return value
+  const entries = namesIn(value, schemas).map(
+    name => [name, remember(value[name], schemasOf(schemas, name))] as const,
+  )
+  const json = Object.fromEntries(entries)
+  serverJson.set(value, json)
+  return json
+}
+
+/** Remembers a new group and each group in it: the server does not have them. */
+function rememberStart(group: unknown): void {
+  if (!isJson(group)) return
+  serverJson.delete(group)
+  startJson.set(group, { ...group })
+  Object.values(group).forEach(rememberStart)
+}
+
+/** The object of a nested form. When the model has none, or \`null\`, it gets a new one. */
+function groupOf<M extends object, K extends keyof M>(
+  model: M,
+  name: K,
+  make: () => NonNullable<M[K]>,
+): NonNullable<M[K]> {
+  const found = get(model, name)
+  if (found !== null && found !== undefined && has(model, name)) {
+    // The app gave this one after the form opened.
+    if (!serverJson.has(found) && !startJson.has(found)) remember(found, [])
+    return found
+  }
+  const group = make()
+  rememberStart(group)
+  // A plain write: \`set\` in a render is an error.
+  model[name] = group
+  return group
+}
+
+/** \`true\` for the value of a constant with no field. \`true\` is a checkbox that is on. */
 const isConstant = (schemas: readonly Json[], value: unknown): boolean =>
   value !== true &&
   schemas.length > 0 &&
   schemas.every(schema => 'const' in schema && isSame(schema['const'], value))
 
-/** \`true\` for data that has no field, or that the form shows as a checkbox that is off. */
-const isUnseen = (schemas: readonly Json[], value: unknown): boolean =>
-  value === false || schemas.length === 0 || isConstant(schemas, value)
+/** \`true\` for \`false\` or an empty text that a person picks from a list of values. */
+const isChosen = (schemas: readonly Json[], value: unknown): boolean =>
+  (value === false || value === '') &&
+  schemas.some(schema => [schema['enum']].flat().includes(value))
 
-/** \`true\` for the start value of a new group, also when a person turned a checkbox on and off. */
-const isStart = (start: unknown, value: unknown): boolean =>
-  isSame(value, start) || (value === false && !start)
+/** \`true\` for a checkbox that does not accept \`false\`. */
+const mustBeOn = (schemas: readonly Json[]): boolean =>
+  schemas.some(schema => schema['const'] === true || [schema['enum']].flat().includes(true))
+
+/** \`true\` for a checkbox that was not on or off before: a person turned it on and off again. */
+const isOffAgain = (parent: Json, name: string, schemas: readonly Json[]): boolean =>
+  parent[name] === false &&
+  read(serverJson.get(parent) ?? startJson.get(parent), name) === undefined &&
+  !isChosen(schemas, false)
 
 /** How much a value says: 0 for nothing, 1 for data that a person does not see, and 2 for more. */
 function weightOf(value: unknown, schemas: readonly Json[]): number {
+  if (isChosen(schemas, value)) return 2
   if (value === undefined || value === null || value === '') return 0
   if (Array.isArray(value)) return value.length > 0 ? 2 : 0
   if (!isGroup(value, schemas)) return 2
-  const weights = Object.keys(value).map(name => weightIn(value, name, schemasOf(schemas, name)))
+  const weights = namesIn(value, schemas).map(name =>
+    weightIn(value, name, schemasOf(schemas, name)),
+  )
   return Math.max(0, ...weights)
 }
 
-/** How much a property of a group says. */
-function weightIn(group: Json, name: string, schemas: readonly Json[]): number {
-  const value = group[name]
+/** How much a checkbox that is off says, when the server has a value for it. */
+const weightOfOff = (had: unknown, schemas: readonly Json[]): number =>
+  had === true && mustBeOn(schemas) ? 2 : 1
+
+/** How much a property of an object says of the object. A start value says nothing. */
+function weightIn(parent: Json, name: string, schemas: readonly Json[]): number {
+  const value = parent[name]
   const weight = weightOf(value, schemas)
   if (weight < 2 || isGroup(value, schemas)) return weight
-  const made = newGroups.get(group)
-  if (made) return isStart(made.start.get(name), value) ? 0 : 2
-  return isUnseen(schemas, value) ? 1 : 2
+  if (isOffAgain(parent, name, schemas)) return 0
+  const server = serverJson.get(parent)
+  if (!server) return isSame(value, read(startJson.get(parent), name)) ? 0 : 2
+  if (value === false && !isChosen(schemas, value)) return weightOfOff(server[name], schemas)
+  return schemas.length === 0 || isConstant(schemas, value) ? 1 : 2
 }
 
-/** What the JSON can have in place of an empty group: first what the model had before the form. */
-function insteadOfGroup(group: Json): unknown[] {
-  const made = newGroups.get(group)
-  const isThere = made ? made.before === null : Object.keys(group).length > 0
-  return isThere ? [null, LEFT_OUT] : [LEFT_OUT, null]
-}
-
-/** What the JSON can have in place of an empty value, in the order to try. */
-function insteadOf(value: unknown, schemas: readonly Json[]): unknown[] {
-  const weight = value === false ? 1 : weightOf(value, schemas)
-  if (weight === 2) return []
-  if (Array.isArray(value)) return [value, LEFT_OUT, null]
-  if (weight === 0 && isJson(value)) return insteadOfGroup(value)
-  return [value, null, LEFT_OUT]
-}
-
-/** The path of an empty value that the JSON can have something else in place of. */
-interface Place {
-  path: string[]
-  isGroup: boolean
+/** \`true\` when a person did not change a group that the server has. */
+function isUntouched(value: unknown, had: unknown, schemas: readonly Json[]): boolean {
+  if (had === undefined || had === null) return weightOf(value, schemas) === 0
+  if (!isGroup(value, schemas) || !isJson(had)) return isSame(value, had)
+  return [...new Set([...namesIn(value, schemas), ...Object.keys(had)])].every(name => {
+    const parts = schemasOf(schemas, name)
+    return isOffAgain(value, name, parts) || isUntouched(read(value, name), read(had, name), parts)
+  })
 }
 
 /**
- * The JSON of a model: a copy with something else in place of each empty value. \`refused\` has the
- * number of tries that the schema refused, for each path. \`open\` gets the places with more tries.
+ * What the JSON can have in place of an empty group. \`had\` is what the server has there. A group
+ * can have data that a person does not see: then \`null\` comes only when it cannot stay complete.
  */
-function jsonOf(model: unknown, schema: Json, refused: Map<string, number>, open: Place[]) {
+function insteadOfGroup(group: Json, had: unknown, schemas: readonly Json[]): unknown[] {
+  const weight = weightOf(group, schemas)
+  if (weight === 2) return []
+  const server = serverJson.get(group)
+  if (!server) return had === undefined ? [LEFT_OUT, null] : [null, LEFT_OUT]
+  const isEmpty = weight === 0
+  if (isUntouched(group, server, schemas)) return isEmpty ? [group, LEFT_OUT, null] : []
+  return isEmpty ? [null, group, LEFT_OUT] : [group, null, group, LEFT_OUT]
+}
+
+/**
+ * What the JSON can have in place of an empty value, in the order to try. Where the server has
+ * nothing or \`null\`, that comes first. A value that a person cleared is left out only when the schema refuses
+ * all the others.
+ */
+function insteadOf(parent: Json, name: string, schemas: readonly Json[]): unknown[] {
+  const value = parent[name]
+  const had = read(serverJson.get(parent), name)
+  if (isGroup(value, schemas)) return insteadOfGroup(value, had, schemas)
+  if (value === false ? !isOffAgain(parent, name, schemas) : weightOf(value, schemas) > 0) return []
+  if (had === undefined) return [LEFT_OUT, value, null]
+  if (had === null) return [null, value, LEFT_OUT]
+  return isSame(value, had) ? [value, LEFT_OUT, null] : [value, null, LEFT_OUT]
+}
+
+/** A place in the JSON with an empty value: what is there after the schema refuses this try. */
+interface Place {
+  isGroup: boolean
+  next: unknown
+}
+
+/** The JSON of a model, before the schema accepts it. The path of a place is its key. */
+interface Draft {
+  /** The number of tries that the schema refused, for each place with an empty value. */
+  refused: ReadonlyMap<string, number>
+  /** The places that have more tries. */
+  open: Map<string, Place>
+  /** The JSON of each object of the model, or \`undefined\` for a group that is not in it. */
+  sent: Map<object, Json | undefined>
+}
+
+/** The JSON of a model: a copy with something else in place of each empty value. */
+function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent }: Draft): unknown {
   const copy = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
     if (Array.isArray(value)) {
-      const items = schemas.flatMap(part => partsOf(part['items']))
+      const items = itemsOf(schemas)
       return value.map((item, index) => copy(item, items, [...path, String(index)]))
     }
     if (!isJson(value) || schemas.length === 0) return value
-    const entries = Object.keys(value).map(name => {
-      const place = [...path, name]
-      return [name, instead(value[name], schemasOf(schemas, name), place)] as const
-    })
-    return Object.fromEntries(entries.filter(([, item]) => item !== LEFT_OUT && item !== undefined))
+    const entries = namesIn(value, schemas).map(
+      name => [name, instead(value, name, schemasOf(schemas, name), [...path, name])] as const,
+    )
+    const json = Object.fromEntries(
+      entries.filter(([, item]) => item !== LEFT_OUT && item !== undefined),
+    )
+    sent.set(value, json)
+    return json
   }
-  const instead = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
-    const tries = insteadOf(value, schemas)
-    const next = refused.get(JSON.stringify(path)) ?? 0
-    if (next < tries.length) open.push({ path, isGroup: isJson(value) })
+  const instead = (parent: Json, name: string, schemas: readonly Json[], path: string[]) => {
+    const value = parent[name]
+    const tries = insteadOf(parent, name, schemas)
+    const place = JSON.stringify(path)
+    const next = refused.get(place) ?? 0
+    if (next < tries.length) open.set(place, { isGroup: isJson(value), next: tries[next + 1] })
     const found = next < tries.length ? tries[next] : value
-    return found === value ? copy(value, schemas, path) : found
+    if (found === value) return copy(value, schemas, path)
+    if (isJson(value)) sent.set(value, undefined)
+    return found
   }
-  return copy(model, partsOf(schema), [])
-}
-
-/** The smallest open place that has the value of an issue in it. */
-function placeOf(path: readonly unknown[], open: readonly Place[]): Place | undefined {
-  const names = path.map(part => String(isJson(part) ? part['key'] : part))
-  return open
-    .filter(place => place.path.every((name, index) => name === names[index]))
-    .sort((a, b) => b.path.length - a.path.length)[0]
+  return copy(model, schemas, [])
 }
 
 /**
- * \`jsonSchema()\` for a form with a group that can be empty. It validates the JSON of the form,
- * and \`saver\` gives that JSON to \`@onSubmit\`: an empty group is not in it, or it is \`null\`. The
- * schema decides: when it refuses one, the other comes next, and then the group as it is.
+ * The place to change for an issue: the smallest open place that has the value in it. Before an
+ * old value stays on the server, a group around it becomes \`null\`, when that is its next try.
+ */
+function placeOf(path: readonly unknown[], open: ReadonlyMap<string, Place>): string[] {
+  const names = path.map(part => String(isJson(part) ? part['key'] : part))
+  const places = names
+    .map((_, index) => JSON.stringify(names.slice(0, index + 1)))
+    .filter(place => open.has(place))
+  const smallest = places.slice(-1)
+  if (smallest.every(place => open.get(place)?.next !== LEFT_OUT)) return smallest
+  const groups = places.filter(place => open.get(place)?.next === null)
+  return groups.length > 0 ? groups.slice(-1) : smallest
+}
+
+/**
+ * \`jsonSchema()\` for a form with a group that can be empty. It validates the JSON of the form, and
+ * \`saver\` gives that JSON to \`@onSubmit\`. The schema decides what an empty value becomes: when it
+ * refuses one try, the next one comes, and the value as it is comes last.
  */
 function groupedSchema<M extends object>(schema: Json, options: { context: object }) {
   const rules = jsonSchema<M>(schema, options)['~standard']
+  const schemas = partsOf(schema)
+  const draftOf = (refused: ReadonlyMap<string, number>): Draft => ({
+    refused,
+    open: new Map(),
+    sent: new Map(),
+  })
   const settle = async (model: unknown) => {
     const refused = new Map<string, number>()
     for (;;) {
-      const open: Place[] = []
-      const json = jsonOf(model, schema, refused, open)
+      const draft = draftOf(refused)
+      const json = jsonOf(model, schemas, draft) as M
       const result = await rules.validate(json)
-      const places = (result.issues ?? []).map(({ path }) => placeOf(path ?? [], open))
-      // A cleared value first: a rule can require a group because of that value.
-      const place = places.find(place => place && !place.isGroup) ?? places.find(Boolean)
-      if (!place) return { json: json as M, result }
-      const path = JSON.stringify(place.path)
-      refused.set(path, (refused.get(path) ?? 0) + 1)
+      const places = (result.issues ?? []).flatMap(({ path }) => placeOf(path ?? [], draft.open))
+      if (places.length === 0) return { json, result, refused }
+      // The cleared values first: a rule can require a group because of such a value.
+      const values = places.filter(place => !draft.open.get(place)?.isGroup)
+      const next = new Set(values.length > 0 ? values : places)
+      next.forEach(place => refused.set(place, (refused.get(place) ?? 0) + 1))
     }
+  }
+  /** Saves the JSON. After that, the server has it. */
+  const saveWith = async (model: M, save: (json: M) => unknown) => {
+    const { json, refused } = await settle(model)
+    // A copy of its own, because the app can change the JSON that it gets.
+    const { sent, ...draft } = draftOf(refused)
+    jsonOf(model, schemas, { ...draft, sent })
+    const saved = await save(json)
+    sent.forEach((known, object) => (known ? serverJson.set(object, known) : rememberStart(object)))
+    return saved
   }
   return {
     '~standard': { ...rules, validate: async (model: unknown) => (await settle(model)).result },
+    /** Remembers what the server has, before the form changes the model. */
+    open: (model: M): M => {
+      if (!serverJson.has(model)) remember(model, schemas)
+      return model
+    },
     saver: (save: FormArgs<M>['onSubmit']): FormArgs<M>['onSubmit'] =>
-      save && (async (model, context) => save((await settle(model)).json, context)),
+      save && ((model, context) => saveWith(model, json => save(json, context))),
   }
 }`

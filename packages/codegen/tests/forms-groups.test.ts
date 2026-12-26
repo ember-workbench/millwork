@@ -91,6 +91,18 @@ describe('an optional group', () => {
     expect(required.text).not.toContain('groupedSchema')
   })
 
+  test('an optional group with a name of Object.prototype has no field, and a warning', async () => {
+    const A = object({ constructor: ref('Address'), toString: ref('Money'), a: { type: 'string' } })
+    const { text, warnings } = await forms(api({ A, Address, Money }))
+    expect(text).not.toContain('groupOf')
+    expect(text).toContain('  constructor?: unknown\n')
+    expect(warnings).toEqual([
+      expect.stringContaining('A: the form has no field for "constructor" and "toString"'),
+    ])
+    const required = await forms(api({ A: { ...A, required: ['constructor'] }, Address, Money }))
+    expect(required.text).toContain('@model={{f.state.model.constructor}}')
+  })
+
   test('a name of the module does not take the name of a helper', async () => {
     const B = object({ kind: { const: 'b' } }, { required: ['kind'] })
     const C = object({ kind: { const: 'c' } }, { required: ['kind'] })

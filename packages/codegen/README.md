@@ -108,17 +108,43 @@ a group of fields that a person can leave empty. The contract can say it with `r
 `type: ['object', 'null']`, `nullable: true`, or `null` in a `oneOf` or an `anyOf`. The same is
 true for money and for a union.
 
-- An empty group is not in the JSON that `@onSubmit` gets, or it is `null`. The form sends only
-  what the contract accepts. When the contract accepts both, a group that was `null`, or that the
-  model had and a person cleared, is `null`.
 - When one field of the group has a value, the required fields of the group count.
-- When a person clears each field again, the group is empty again. A choice in such a group is a
-  `select`, because a person cannot clear radio buttons.
-- The start values of a new group, and a checkbox that is off, do not fill the group.
-- The fields of such a group have no required mark.
+- The start values of a new group, and a checkbox that a person turns on and off, do not fill it.
+- A choice in such a group is a `select`, because a person cannot clear radio buttons. The fields
+  have no required mark.
 - The model can have `null` or no value for the group. The form then makes its object.
-- In a form with such a group, a cleared value is not in the JSON when the contract does not
-  accept `null` or an empty text.
+
+**What `@onSubmit` gets from a form with such a group.** The form remembers the JSON of the model
+at the start, and the JSON of each save. That is what the server has.
+
+| Value in the form                                  | In the JSON                                                                                    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Not changed                                        | What the server has, also `{}`, `[]`, `''` and `null`                                          |
+| A value that a person sets, also `false` and `0`   | That value, or the form shows an error                                                         |
+| Empty, and the server has nothing or `null`        | Left out, or `null`. A required one: the empty value, or an error                              |
+| A text, a number, a choice or a list, cleared      | The empty value (`''`, `null`, `[]`), then `null`. **Left out** when the contract refuses both |
+| A group, cleared                                   | `null`, then the group with its empty values. **Left out** when the contract refuses both      |
+| Empty from the server, but the contract refuses it | Left out or `null`. A required object that the server does not have is sent as an empty object |
+
+A group can have data that the form does not show, or a checkbox that is off. When a person clears
+the other fields of such a group, it keeps that data. It becomes `null` only when the contract
+refuses it with the empty values.
+
+A form can thus leave out a value that a person cleared. An optional `integer` that cannot be
+`null` is an example, or an optional address that needs its city. The reason is always that the
+contract has no way to say "empty". With a `PUT`, the value is gone. **With a `PATCH`, the server
+keeps the old value, and the form says that it saved.** To clear such a value with a `PATCH`,
+permit `null` in the contract.
+
+Know these points before you use such a form:
+
+- `@onSubmit` gets a copy. `@didSubmit` and the `save()` of a model get the object in `@model`,
+  with the empty groups in it. Send only what `@onSubmit` gets.
+- The form writes the groups into the object in `@model`. Give it a copy, not a record of a store.
+- The model must be a plain object. In a class with `@tracked` fields, or in a `trackedObject`, a
+  group with no value stops the render.
+- The form shows the default of a field in a new group. When a person changes nothing in the group,
+  that default is not in the JSON.
 
 **Allowed values.** `enum` and `const` can have text, numbers and booleans, with or without a
 `type`, and also behind a `$ref`. The JSON has the value of the contract with its type: `1` stays
@@ -126,12 +152,13 @@ the number `1`.
 
 - A list of values is a choice. `x-enum-varnames` gives the labels. `null` in the list gives a
   `select` that a person can clear. An array of such values is a group of checkboxes.
-- A constant has no field, and the form sends it. `const: true` is a checkbox that must be on,
-  because a form does not say "yes" for a person.
+- A constant has no field. The form sends it when it is required. An optional constant is not sent,
+  but one that the server has stays.
+- `const: true` is a checkbox that must be on, because a form does not say "yes" for a person.
 
 Codegen gives a warning for each property that a form cannot show, and for a schema with logic
-that does not accept the `null` of the contract. Examples are a list of text, and an `enum` with
-an object in it.
+that does not accept the `null` of the contract. Examples are a list of text, an `enum` with an
+object in it, and an optional object with the name `constructor`.
 
 ## Names
 
