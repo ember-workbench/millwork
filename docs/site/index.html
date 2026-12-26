@@ -18,7 +18,7 @@
       content="Millwork turns wire data into real objects for WarpDrive and ember-data. Money, dates, decimals, phone numbers, colors and nested shapes compare by value."
     />
     <link rel="canonical" href="https://ember-workbench.dev/millwork/" />
-    <!-- Link previews (Slack, X, LinkedIn, iMessage). The source of the card is docs/social-card.html. -->
+    <!-- Link previews (Slack, X, LinkedIn, iMessage). card.mjs of the footer kit renders the image from this page. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Millwork" />
     <meta property="og:title" content="Millwork: rough wire stock in, finished parts out" />
@@ -30,10 +30,7 @@
     <meta property="og:image" content="https://ember-workbench.dev/millwork/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="Millwork: money, dates and decimals as value objects. Shapes, values and wire codecs for WarpDrive."
-    />
+    <meta property="og:image:alt" content="Millwork: Money, dates and decimals as value objects." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#1b1c1e" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -716,7 +713,8 @@ export const OrderSchema = withDefaults(modelSchema('order', OrderFields))
               <code>npx @millwork-ts/cli add luxon</code> copies the source of
               <code>@millwork-ts/luxon</code> into your app, so that you can change it. The copy
               still uses <code>@millwork-ts/core</code> from npm. Register its codecs, and
-              <code>transformations()</code> gives them to the store.
+              <code>transformations()</code> gives them to the store. The CLI comes to npm with the
+              next release of Millwork.
             </p>
           </div>
           <div class="win duo p2">
