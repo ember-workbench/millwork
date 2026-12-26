@@ -90,11 +90,15 @@ function checkboxOf({ values }: Allowed): AllowedEdit | undefined {
   return { kind: 'leaf', json: 'boolean', mustBeOn: !real.includes(false) }
 }
 
-/** `true` when the enum of the contract has each allowed value: it has the same options. */
-function isWhole(type: EnumType | undefined, { values }: Allowed): boolean {
+/**
+ * `true` when the enum of the contract has each allowed value: it has the same options. It does not
+ * have the `null` of an item of a list.
+ */
+function isWhole(type: EnumType | undefined, { values }: Allowed, list: boolean): boolean {
   const texts = values.filter(value => value !== null)
   const members = new Set<unknown>(type?.members.map(member => member.value))
-  return type !== undefined && texts.length === members.size && texts.every(v => members.has(v))
+  if (texts.length === 0 || (list && texts.length < values.length)) return false
+  return texts.length === members.size && texts.every(value => members.has(value))
 }
 
 /**
@@ -106,10 +110,10 @@ export function allowedEdit(
   { name, form, type: { kind } }: Field,
   type: EnumType | undefined,
 ): AllowedEdit | undefined {
-  const items = kind === 'array' ? form?.allowedItems : undefined
-  const allowed = form?.allowed ?? items
-  if (!allowed || isWhole(type, allowed)) return undefined
+  const allowed = form?.allowed ?? (kind === 'array' ? form?.allowedItems : undefined)
+  const list = !form?.allowed
+  if (!allowed || isWhole(type, allowed, list)) return undefined
   const options = `${owner}${pascal(name)}`
-  if (allowed === items) return choiceOf(options, allowed, true)
+  if (list) return choiceOf(options, allowed, true)
   return constantOf(allowed) ?? checkboxOf(allowed) ?? choiceOf(options, allowed, false)
 }

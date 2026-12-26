@@ -126,6 +126,23 @@ describe('choices that can be null', () => {
     expect(optionsIn(parts.text)).toBe(NUMBERS)
   })
 
+  test.each<[string, unknown, Record<string, unknown>]>([
+    ['no type', { enum: ['a', null] }, {}],
+    ['two types', { type: ['string', 'null'], enum: ['a', null] }, {}],
+    ['a named enum', ref('E'), { E: { enum: ['a', null] } }],
+  ])('the items of a list, by %s: null can be in the data', async (_, items, more) => {
+    const parts = await partsOf({ type: 'array', items }, true, more)
+    expect(parts.schema).toBe("a: { type: 'array', items: { enum: ['a', null] } }")
+    expect(parts.model).toBe("a?: ('a' | null)[] | null")
+    expect(parts.control).toBe('checkbox-group')
+  })
+
+  test('only null: a constant, and a list of it has no field', async () => {
+    expect((await partsOf({ enum: [null] })).schema).toBe('a: { const: null }')
+    const { warnings } = await partsOf({ type: 'array', items: { enum: [null] } })
+    expect(warnings).toEqual([expect.stringContaining('the form has no field for "a"')])
+  })
+
   test('a type with null and a list with no null: the contract does not accept null', async () => {
     const parts = await partsOf({ type: ['string', 'null'], enum: ['a', 'b'] })
     expect(parts.schema).toBe("a: { enum: ['a', 'b'] }")
