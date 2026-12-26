@@ -129,11 +129,14 @@ module('Integration | a form with groups that can be empty', function (hooks) {
   test('a default does not fill a group, and another value does', async function (assert) {
     const { ui, submit } = await setup(GuestForm, 'Guest', guestFormModel());
     await ui.choice('contact.language').read('value').should.equal('en');
+    await ui.choice('contact.language').select('fr');
+    await ui.choice('contact.language').select('en');
     assert.deepEqual(await submit(), { visa: null });
     await ui.choice('contact.language').select('fr');
     assert.deepEqual(await submit(), { visa: null, contact: { language: 'fr' } });
+    // Now the server has "fr", so the default is a change.
     await ui.choice('contact.language').select('en');
-    assert.deepEqual(await submit(), { visa: null });
+    assert.deepEqual(await submit(), { visa: null, contact: { language: 'en' } });
   });
 
   test('null from the server shows an empty group, and null goes back', async function (assert) {
@@ -149,6 +152,42 @@ module('Integration | a form with groups that can be empty', function (hooks) {
       const { submit } = await setup(GuestForm, 'Guest', structuredClone(guest));
       assert.deepEqual(await submit(), guest);
     }
+  });
+
+  test('a group from the server with empty values does not change, with no edit', async function (assert) {
+    for (const prefs of [{}, { nickname: '' }, { days: [] }, { nickname: '', days: [] }]) {
+      const stay = { home, prefs };
+      const { submit } = await setup(NewStayForm, 'NewStay', structuredClone(stay));
+      assert.deepEqual(await submit(), stay);
+    }
+  });
+
+  test('a group from the server that a person clears goes back empty, or as null', async function (assert) {
+    const stay = { home: { ...home }, prefs: { nickname: 'Jo', days: ['sat' as const] } };
+    const form = await setup(NewStayForm, 'NewStay', stay);
+    await form.ui.input('prefs.nickname').fillIn('');
+    await form.ui.field('prefs.days', CheckboxGroupHarness).toggle('sat');
+    assert.deepEqual(await form.submit(), { home, prefs: { nickname: '', days: [] } });
+
+    const guest = { visa: null, contact: { phone: '555-0100' } };
+    const { ui, submit } = await setup(GuestForm, 'Guest', guest);
+    await ui.input('contact.phone').fillIn('');
+    assert.deepEqual(await submit(), { visa: null, contact: null });
+  });
+
+  test('a person picks false from a list: it is in the JSON', async function (assert) {
+    const { ui, submit } = await setup(GuestForm, 'Guest', guestFormModel());
+    await ui.choice('contact.calls').select('false');
+    assert.deepEqual(await submit(), { visa: null, contact: { language: 'en', calls: false } });
+  });
+
+  test('a form that stays open: a group that it saved, and a person cleared, is null', async function (assert) {
+    const { ui, submit } = await setup(GuestForm, 'Guest', guestFormModel());
+    await ui.choice('contact.language').select('');
+    await ui.input('contact.phone').fillIn('555-0100');
+    assert.deepEqual(await submit(), { visa: null, contact: { phone: '555-0100' } });
+    await ui.input('contact.phone').fillIn('');
+    assert.deepEqual(await submit(), { visa: null, contact: null });
   });
 
   test('a list row can have an empty group, and an empty row still counts', async function (assert) {

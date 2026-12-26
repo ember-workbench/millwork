@@ -72,7 +72,15 @@
         "required": ["home"],
         "properties": {
           "home": { "$ref": "#/components/schemas/Address" },
-          "invoice": { "$ref": "#/components/schemas/Address" }
+          "invoice": { "$ref": "#/components/schemas/Address" },
+          "prefs": {
+            "title": "Prefs",
+            "type": "object",
+            "properties": {
+              "nickname": { "type": "string" },
+              "days": { "type": "array", "items": { "enum": ["sat", "sun"] } }
+            }
+          }
         }
       },
       "Visa": {
@@ -94,6 +102,8 @@
         "type": ["object", "null"],
         "properties": {
           "news": { "type": "boolean" },
+          "phone": { "type": "string", "minLength": 3 },
+          "calls": { "enum": [false, "morning", "evening"] },
           "consent": { "type": "boolean", "const": true },
           "language": { "type": "string", "enum": ["en", "fr"], "default": "en" }
         }
