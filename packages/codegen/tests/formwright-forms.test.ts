@@ -206,6 +206,147 @@ describe('the fields', () => {
   })
 })
 
+describe('each kind of property', () => {
+  const text = { title: 'The title', description: 'The hint.' }
+  const money = object(
+    { amount: { type: 'number' }, currency: { type: 'string' } },
+    { required: ['amount'] },
+  )
+  const few = { type: 'string', enum: ['a', 'b', 'c', 'd'] }
+  const pair = {
+    oneOf: [{ $ref: '#/components/schemas/B' }, { $ref: '#/components/schemas/C' }],
+    discriminator: { propertyName: 'kind' },
+  }
+  const member = (kind: string) =>
+    object({ kind: { const: kind }, v: { type: 'string' } }, { required: ['kind'] })
+
+  /** The forms of a type `A` with one property `a`. */
+  const one = (a: unknown, more: Record<string, unknown> = {}) =>
+    forms(api({ A: object({ a }, more), B: member('b'), C: member('c') }))
+  const required = { required: ['a'] }
+
+  /** The schema of the property `a`, on one line. */
+  const schemaOf = (source: string) =>
+    /const a(?:Schema|A) = (\{.*?\n\}|\{.*?\}\n)/s
+      .exec(source)![1]!
+      .replace(/\s+/g, ' ')
+      .replace(/, (?=[}\]])/g, ' ')
+      .trim()
+
+  test.each<[string, unknown, string]>([
+    [
+      'a list of choices',
+      { type: 'array', nullable: true, items: few, minItems: 1, ...text },
+      "a: { type: ['array', 'null'], items: { type: 'string', enum: ['a', 'b', 'c', 'd'] }, minItems: 1, title: 'The title', description: 'The hint.' }",
+    ],
+    [
+      'a choice',
+      { ...few, nullable: true, ...text },
+      "a: { type: ['string', 'null'], enum: ['a', 'b', 'c', 'd', null], title: 'The title', description: 'The hint.' }",
+    ],
+    [
+      'money',
+      { ...money, ...text },
+      "a: { type: 'object', properties: { amount: { type: 'number' }, currency: { type: 'string' } }, required: ['amount', 'currency'], title: 'The title', description: 'The hint.' }",
+    ],
+    [
+      'a list of objects',
+      { type: 'array', items: { $ref: '#/components/schemas/B' }, maxItems: 2, ...text },
+      "a: { type: 'array', items: bSchema, maxItems: 2, title: 'The title', description: 'The hint.' }",
+    ],
+    ['a union', { ...pair, title: 'The title' }, "a: { title: 'The title', oneOf: [ {"],
+    [
+      'a schema',
+      {
+        'x-millwork': 'codec:latlng',
+        oneOf: [object({ b: { type: 'string' } }), object({ c: { type: 'string' } })],
+        description: 'The hint.',
+      },
+      "a: { oneOf: [ { type: 'object', properties: { b: { type: 'string' } } }, { type: 'object', properties: { c: { type: 'string' } } } ], description: 'The hint.' }",
+    ],
+  ])('the schema of %s has its rules, its title and its description', async (_, a, expected) => {
+    expect(schemaOf((await one(a)).text)).toContain(expected)
+  })
+
+  test('the title of a property wins over the title of its schema', async () => {
+    const options = [object({ b: { type: 'string' } }), object({ c: { type: 'string' } })]
+    const Place = { 'x-millwork': 'codec:latlng', title: 'The place', oneOf: options }
+    const A = object({ a: { $ref: '#/components/schemas/Place', title: 'The title' } })
+    const { text } = await forms(api({ A, Place }))
+    expect(text).toContain("title: 'The title'")
+    expect(text).not.toContain("title: 'The place'")
+  })
+
+  test.each<[string, unknown, string]>([
+    ['a required choice that can be null', { ...few, nullable: true }, '({ a: null })'],
+    ['a required list of choices', { type: 'array', items: few }, '({ a: [] })'],
+    ['a required choice', few, '({})'],
+    ['a required property with no type that can be null', { nullable: true }, '({})'],
+  ])('%s has its start value', async (_, a, start) => {
+    expect((await one(a, required)).text).toContain(`aFormModel = (): AFormModel => ${start}`)
+  })
+
+  test('a constant has no field, and it has a start value only when it is required', async () => {
+    const a = { type: 'string', const: 'x' }
+    expect((await one({ ...a })).text).toContain('=> ({})')
+    const { text } = await one({ ...a }, required)
+    expect(text).toContain("=> ({ a: 'x' })")
+    expect(text).not.toContain('@for="a"')
+  })
+
+  test('a nested form in a part with logic has no start value', async () => {
+    const A = object(
+      { on: { type: 'boolean' }, b: { $ref: '#/components/schemas/B' } },
+      { dependentRequired: { on: ['b'] } },
+    )
+    const { text } = await forms(api({ A, B: member('b') }))
+    expect(text).toContain('  b?: BFormModel')
+    expect(text).toContain('aFormModel = (): AFormModel => ({})')
+  })
+
+  test.each<[string, unknown, string]>([
+    ['four choices', few, 'radio'],
+    ['four choices or null', { ...few, nullable: true }, 'select'],
+    ['five choices', { ...few, enum: ['a', 'b', 'c', 'd', 'e'] }, 'select'],
+    ['a list of choices', { type: 'array', items: few }, 'checkbox-group'],
+  ])('%s have the control for their number', async (_, a, control) => {
+    expect((await one(a)).text).toContain(`@control="${control}"`)
+  })
+
+  test.each<[string, unknown, string]>([
+    ['no limit', { type: 'number' }, '@control="number" @label="A" />'],
+    [
+      'limits',
+      { type: 'number', minimum: 0, maximum: 9, multipleOf: 0.5 },
+      '@control="number" @min={{0}} @max={{9}} @step={{0.5}} @label="A" />',
+    ],
+  ])('a number with %s has a number control', async (_, a, args) => {
+    expect((await one(a)).text).toContain(`<f.Field @for="a" ${args}`)
+  })
+
+  test('a money amount that is a number has a number control and a number in the model', async () => {
+    const { text } = await one(money)
+    expect(text).toContain('a: { amount?: number | null; currency?: string | null }')
+    expect(text).toContain('<f2.Field @for="amount" @control="number" @label="Amount"')
+  })
+
+  test.each<[string, string, unknown]>([
+    ['a name that is not a path', 'a.b', { type: 'string' }],
+    [
+      'money with an amount of no type',
+      'a',
+      { 'x-millwork': 'codec:money', ...object({ amount: {}, currency: { type: 'string' } }) },
+    ],
+    ['an object with nothing to edit', 'a', object({ id: { readOnly: true } })],
+  ])('%s gets no field, and a warning', async (_, name, property) => {
+    const { text, warnings } = await forms(
+      api({ A: object({ [name]: property, b: { type: 'string' } }) }),
+    )
+    expect(text).not.toContain(`@for="${name}"`)
+    expect(warnings).toEqual([expect.stringContaining(`A: the form has no field for "${name}"`)])
+  })
+})
+
 describe('the names', () => {
   test('a constant does not take the name of an import or of another constant', async () => {
     const pair = { oneOf: [{ $ref: '#/components/schemas/B' }, { $ref: '#/components/schemas/C' }] }
@@ -278,6 +419,22 @@ describe('the parts with logic', () => {
     expect(text).toContain('<SchemaFields @form={{f}} @schema={{aOne}} />')
     expect(text).toContain('<SchemaFields @form={{f}} @schema={{aMany}} />')
     expect(warnings).toEqual([])
+  })
+
+  test('logic next to a $ref in another file reads the $ref from that file', async () => {
+    const files: Record<string, unknown> = {
+      'a.schema.json': object({ a: { $ref: 'b.schema.json#/properties/b' } }),
+      'b.schema.json': {
+        ...object({ b: { $ref: '#/$defs/C', if: { required: ['c'] } } }),
+        $defs: { C: object({ c: { type: 'string' } }) },
+      },
+    }
+    const contract = await readContract(
+      { source: { path: 'a.schema.json' }, targets: ['formwright-forms'] },
+      { read: path => JSON.stringify(files[path.split('/').pop()!]) },
+    )
+    const [a] = (contract.types.get('A') as ObjectType).fields
+    expect(a!.schema).toEqual({ ...object({ c: { type: 'string' } }), if: { required: ['c'] } })
   })
 
   test('another target still gets the warning about if and then', async () => {
