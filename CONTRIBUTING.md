@@ -56,9 +56,8 @@ also changes the site**:
 - **A public API is added:** add a guide section if it changes how people write code. Add a
   rule to `llms.txt` if agents must use it in a specific way.
 - **An ADR changes a WarpDrive limit:** change the "Known limits" section of the guide.
-- **The headline or the package list changes:** change the link-preview card too. Edit
-  `docs/social-card.html`, and render `docs/site/social-card.png` again with the command in
-  its header comment. `scripts/api-docs.test.mjs` checks the meta tags and the image size
+- **The headline or the package list changes:** render the share image again:
+  `node scripts/workbench-footer/card.mjs docs/site/index.html docs/site/social-card.png`. `scripts/api-docs.test.mjs` checks the meta tags and the image size
   (1200x630).
 
 The site is dark. The colours of the tool are `--a` (`#76a518`) and `--at` (`#b4ce80`) on the landing
