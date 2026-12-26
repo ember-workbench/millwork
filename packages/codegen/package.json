@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/codegen",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Generate WarpDrive schemas, Millwork shapes and values, Real Enums, Formwright validators and Harnessed mocks from one OpenAPI, JSON:API or GraphQL contract.",
   "keywords": [
     "codegen",

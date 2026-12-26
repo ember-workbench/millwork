@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/dinero",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Millwork codecs for dinero.js v2 money: minor units, decimal strings and snapshots.",
   "keywords": [
     "dinero",

@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/core",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Codecs, shapes and values: turn wire data into real objects and back. No framework, no peer dependencies.",
   "keywords": [
     "codec",

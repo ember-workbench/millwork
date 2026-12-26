@@ -1,5 +1,13 @@
 # @millwork-ts/color
 
+## 1.4.0
+
+### Patch Changes
+
+- 54bec25: `color.equals` now reads a channel that is `none` as 0, so `rgb(none 144 255)` equals itself. `color.isValue` is now false for an object whose `mode` is an inherited name, such as `constructor`.
+- Updated dependencies [3c5f3b6]
+  - @millwork-ts/core@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/warp-drive",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Millwork for WarpDrive and ember-data: codecs as Transformations and @attr transforms, shapes and values as nested fields.",
   "keywords": [
     "ember-addon",
