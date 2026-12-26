@@ -1,5 +1,13 @@
 # @millwork-ts/quantity
 
+## 1.4.0
+
+### Patch Changes
+
+- f523fc1: The `quantity` codec now treats a unit with its own number as bad input. It read `{ value: 2, unit: '3 kg' }` as 2 kg.
+- Updated dependencies [3c5f3b6]
+  - @millwork-ts/core@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes

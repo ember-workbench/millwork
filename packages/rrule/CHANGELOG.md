@@ -1,5 +1,13 @@
 # @millwork-ts/rrule
 
+## 1.4.0
+
+### Patch Changes
+
+- 5769c9f: The `rrule` codec now treats these rules as bad input: an `INTERVAL` below 1, a `BYMONTHDAY` of 0 only, a `BYEASTER` that is not a number, and an `EXRULE` that breaks a rule for `RRULE` lines, such as `FREQ=SECONDLY`. rrule can iterate most of them with no end.
+- Updated dependencies [3c5f3b6]
+  - @millwork-ts/core@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes

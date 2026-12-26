@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/luxon",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Millwork codecs for luxon: DateTime, Duration and Interval.",
   "keywords": [
     "luxon",
