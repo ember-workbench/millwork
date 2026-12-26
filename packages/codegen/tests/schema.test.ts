@@ -45,6 +45,83 @@ describe('the schema walker', () => {
     })
   })
 
+  test('reads what the target of a $ref says of a field', () => {
+    const whole = { type: 'string', maxLength: 5, title: 'The B', default: '' }
+    const walker = walk(
+      {
+        $defs: {
+          A: { type: 'object', properties: { a: { $ref: '#/$defs/B/properties/b' } } },
+          B: { type: 'object', properties: { b: whole } },
+        },
+      },
+      '#/$defs/',
+    )
+    const [a] = (walker.types.get('A') as ObjectType).fields
+    expect(a).toMatchObject({ rules: { maxLength: 5 }, title: 'The B', default: '' })
+  })
+
+  test('leaves out what the schema of a field does not say, or says with the wrong type', () => {
+    const walker = walk(
+      {
+        $defs: {
+          A: {
+            type: 'object',
+            properties: {
+              a: { type: 'string' },
+              b: { type: 'integer', const: 1, title: 2, description: 3 },
+              c: { type: 'string', const: '' },
+            },
+          },
+        },
+      },
+      '#/$defs/',
+    )
+    const plain = { optional: true, nullable: false, readOnly: false }
+    expect((walker.types.get('A') as ObjectType).fields).toStrictEqual([
+      { name: 'a', type: { kind: 'scalar', json: 'string' }, ...plain },
+      { name: 'b', type: { kind: 'scalar', json: 'integer' }, ...plain },
+      { name: 'c', type: { kind: 'scalar', json: 'string' }, ...plain },
+    ])
+  })
+
+  test('reads the kind of an object from x-millwork, and no other mark', () => {
+    const marked = (mark: unknown) => {
+      const A = { type: 'object', properties: {}, 'x-millwork': mark }
+      return (walk({ $defs: { A } }, '#/$defs/').types.get('A') as ObjectType).hints
+    }
+    expect(marked('value')).toEqual({ mark: 'value' })
+    expect(marked('other')).toEqual({})
+    expect(marked(1)).toEqual({})
+  })
+
+  test('keeps the logic next to the $ref of a field only with keepSchemas', () => {
+    const more: Schema = {
+      $defs: {
+        A: {
+          type: 'object',
+          properties: { a: { $ref: '#/$defs/B/properties/b' }, c: { type: 'string' } },
+        },
+        B: {
+          type: 'object',
+          properties: { b: { $ref: '#/$defs/C', if: { required: ['c'] } } },
+        },
+        C: { type: 'object', properties: { c: { type: 'string' } } },
+      },
+    }
+    const fields = (keepSchemas: boolean) => {
+      const walker = new SchemaWalker(localResolver(more, 'a.schema.json', '#/$defs/'), {
+        keepSchemas,
+      })
+      walker.readDefinitions()
+      return (walker.types.get('A') as ObjectType).fields.map(field => field.schema)
+    }
+    expect(fields(false)).toEqual([undefined, undefined])
+    expect(fields(true)).toEqual([
+      { type: 'object', properties: { c: { type: 'string' } }, if: { required: ['c'] } },
+      undefined,
+    ])
+  })
+
   test('stops on a $ref to a named schema that is not there', () => {
     const broken: Schema = {
       definitions: { A: { type: 'object', properties: { b: { $ref: '#/definitions/B' } } } },
