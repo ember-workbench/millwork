@@ -116,6 +116,7 @@
                 <li><a href="#millwork">Shapes and values</a></li>
                 <li><a href="#real-enums">Real Enums</a></li>
                 <li><a href="#formwright">Formwright validators</a></li>
+                <li><a href="#formwright-forms">Formwright forms</a></li>
                 <li><a href="#harnessed">Harnessed mocks</a></li>
               </ul>
             </li>
@@ -224,6 +225,14 @@ const Store = useRecommendedStore({
                 <td>Harnessed factories, mock state and API harnesses.</td>
               </tr>
               <tr>
+                <td><code>forms.gts</code></td>
+                <td>
+                  A Glimmer form for each input type. Only with the target
+                  <a href="#formwright-forms"><code>formwright-forms</code></a
+                  >.
+                </td>
+              </tr>
+              <tr>
                 <td><code>register.ts</code>, <code>index.ts</code></td>
                 <td><code>registerContract</code>, and one entry for all of it.</td>
               </tr>
@@ -231,9 +240,11 @@ const Store = useRecommendedStore({
           </table>
         </div>
         <p>
-          <code>targets</code> in the config picks the emitters. The default is all five:
+          <code>targets</code> in the config picks the emitters. The default is these five:
           <code>warp-drive</code>, <code>millwork</code>, <code>real-enums</code>,
-          <code>formwright</code> and <code>harnessed</code>.
+          <code>formwright</code> and <code>harnessed</code>. The sixth,
+          <a href="#formwright-forms"><code>formwright-forms</code></a
+          >, is opt-in.
         </p>
       </section>
 
@@ -575,6 +586,146 @@ content.data.customer.name</code></pre>
           An issue has the path of the field, such as <code>['items', 0, 'sku']</code>. A field
           value of the wrong type is an issue at its path. The validator does not throw.
         </p>
+      </section>
+
+      <section id="formwright-forms">
+        <h2>Formwright forms</h2>
+        <p>
+          The target <code>formwright-forms</code> writes <code>forms.gts</code>, with one Glimmer
+          form for each input type of the contract. It is not in the default targets. Add it to
+          <code>targets</code>, with the other targets that you use:
+        </p>
+        <pre><code class="language-ts">// millwork.config.ts
+import { defineConfig } from '@millwork-ts/codegen'
+
+export default defineConfig({
+  source: { path: 'api/openapi.yaml' },
+  out: 'app/generated',
+  dates: '@millwork-ts/temporal',
+  targets: ['warp-drive', 'millwork', 'real-enums', 'formwright', 'harnessed', 'formwright-forms'],
+})</code></pre>
+        <p>The app needs two packages, 4.4 or later:</p>
+        <pre><code class="language-bash">pnpm add @ember-formwright/ember @ember-formwright/json-schema</code></pre>
+        <p>An input type is what a request sends:</p>
+        <ul>
+          <li>OpenAPI and JSON:API: the body of a request.</li>
+          <li>GraphQL: an <code>input</code>.</li>
+          <li>
+            JSON Schema: the root type. When there is no root type, each definition is an input
+            type.
+          </li>
+        </ul>
+
+        <h3>The names in <code>forms.gts</code></h3>
+        <p>For an input type <code>NewBooking</code>, the file exports:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">What it is</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>NewBookingForm</code></td>
+                <td>The form component.</td>
+              </tr>
+              <tr>
+                <td><code>NewBookingFormSignature</code></td>
+                <td>The type of its arguments and its block.</td>
+              </tr>
+              <tr>
+                <td><code>NewBookingFormModel</code></td>
+                <td>The type of its model: the JSON of the request, as a plain object.</td>
+              </tr>
+              <tr>
+                <td><code>newBookingFormModel()</code></td>
+                <td>
+                  Makes a new model, with the defaults of the contract and a value for each nested
+                  form and list.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          A type inside an input type, such as an address, also has a model type and a function.
+          <code>index.ts</code> does not export the forms, so an import of the index does not load
+          Ember components. Import them from <code>forms</code>:
+        </p>
+        <pre><code class="language-handlebars">import Component from '@glimmer/component'
+import { NewBookingForm, newBookingFormModel } from 'my-app/generated/forms'
+
+export default class Booking extends Component {
+  booking = newBookingFormModel()
+
+  &lt;template&gt;
+    &lt;NewBookingForm @model={{this.booking}} @name="booking" @onSubmit={{@onSave}} /&gt;
+  &lt;/template&gt;
+}</code></pre>
+        <p>
+          The form takes <code>@model</code>, <code>@name</code>, <code>@onSubmit</code>,
+          <code>@didSubmit</code>, <code>@failedSubmit</code>, <code>@didNotSubmit</code>,
+          <code>@disabled</code> and <code>@readonly</code>, as the Formwright
+          <code>&lt;Form&gt;</code> does. It validates the model with the rules of the contract.
+        </p>
+
+        <h3>The fields</h3>
+        <ul>
+          <li>A property with one value gets a typed <code>&lt;f.Field&gt;</code>.</li>
+          <li>
+            An object gets a nested form, and a list of objects gets an <code>&lt;f.List&gt;</code>.
+          </li>
+          <li>
+            A union, and a part with <code>if</code>, <code>then</code> and <code>else</code> or
+            with dependent properties, renders <code>&lt;SchemaFields&gt;</code>. The fields follow
+            the values of the model.
+          </li>
+          <li>
+            A <code>readOnly</code> property, the <code>id</code> of an entity and a relation get no
+            field.
+          </li>
+        </ul>
+
+        <h3>The block of a form</h3>
+        <p>
+          With no block, the form has a submit button. A block goes after the fields, in place of
+          that button. It gets the Formwright form. Use it for your own buttons, and for a field
+          that codegen cannot write:
+        </p>
+        <pre><code class="language-handlebars">&lt;NewBookingForm @model={{this.booking}} @onSubmit={{@onSave}} as |f|&gt;
+  &lt;f.Field @for="tags" @control={{TagPicker}} @label="Tags" /&gt;
+  &lt;f.Submit&gt;Book&lt;/f.Submit&gt;
+&lt;/NewBookingForm&gt;</code></pre>
+
+        <h3>Limits of the forms</h3>
+        <ul>
+          <li>
+            A property with no control gets no field, and codegen gives a warning. Examples are a
+            list of text, JSON with no type, and a type that holds itself. Give the field in the
+            block.
+          </li>
+          <li>
+            A <code>oneOf</code> or <code>anyOf</code> next to the properties of an object only
+            validates. It adds no field, and codegen gives a warning.
+          </li>
+          <li>
+            When the user clears an optional number, or an optional text with a format, the form
+            holds <code>null</code> or an empty text. The validator of Formwright 4.4 does not
+            accept it.
+          </li>
+          <li>
+            An optional nested object starts as <code>{}</code>. If it has required properties, the
+            user must fill them.
+          </li>
+          <li>
+            A <code>date-time</code> or <code>time</code> field is a text field with a placeholder,
+            because the native controls of Formwright 4.4 store a value with no time zone. In a part
+            that <code>&lt;SchemaFields&gt;</code> renders, the field has the native control, and
+            the validator does not accept its value.
+          </li>
+        </ul>
       </section>
 
       <section id="harnessed">
