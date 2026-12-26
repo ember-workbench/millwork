@@ -35,21 +35,17 @@
       content="Millwork: money, dates and decimals as value objects. Shapes, values and wire codecs for WarpDrive."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css"
-    />
-    <!-- Code blocks are dark in both schemes, like an editor, so one theme. -->
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"
-    />
+    <meta name="theme-color" content="#1b1c1e" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The font loads after the first paint; the system font shows until then. -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Mona+Sans:wght@400..700&display=swap"
+      media="print"
+      onload="this.media = 'all'"
     />
+    <link rel="stylesheet" href="workbench-landing.css" />
     <link rel="stylesheet" href="site.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt" />
@@ -57,314 +53,366 @@
     <link rel="stylesheet" href="workbench-footer.css" />
     <link rel="stylesheet" href="vendor/scribe-palette/palette.css" />
     <script type="module" src="vendor/scribe-palette/palette.js"></script>
+    <script src="site.js" defer></script>
   </head>
   <body>
-    <nav class="site-nav">
-      <div class="container">
-        <ul>
-          <li class="brand">
-            <a href="https://joegaudet.com/" class="brand-link"
-              ><img src="logo.svg" alt="" width="28" height="28" /><strong>Millwork</strong></a
-            >
-          </li>
-        </ul>
-        <ul>
-          <li class="wide-only"><a href="#why">Why</a></li>
-          <li><a href="guide/">Guide</a></li>
-          <li><a href="codegen/">Codegen</a></li>
-          <li><a href="api/">API</a></li>
-          <li class="wide-only"><a href="#packages">Packages</a></li>
-          <li class="wide-only">
-            <a href="https://github.com/ember-workbench/millwork">GitHub</a>
-          </li>
-          <li>
-            <div
-              data-scribe-palette
-              data-index="search-index.json"
-              data-label="Search the guide"
-            ></div>
-          </li>
-        </ul>
-      </div>
-    </nav>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <!-- workbench-header: written by scripts/workbench-footer/footer.mjs; do not edit -->
+    <!-- prettier-ignore -->
+    <header class="wb-header">
+<div class="wb-bar">
+<a class="wb-home" href="https://ember-workbench.dev/" aria-label="Ember Workbench"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="26" height="26"><span>Ember Workbench</span></a>
+<a class="wb-tool" href="./"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="26" height="26">Millwork</a>
+<nav class="wb-nav" aria-label="Site">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="guide/">Guide</a></li>
+<li><a href="https://github.com/ember-workbench/millwork">GitHub</a></li>
+</ul>
+</nav>
+<a class="wb-search" data-workbench-search="header" href="https://ember-workbench.dev/?q=" aria-label="Search this site and the Workbench"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
+<details class="wb-menu">
+<summary>Menu</summary>
+<nav aria-label="Site menu">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="guide/">Guide</a></li>
+<li><a href="https://github.com/ember-workbench/millwork">GitHub</a></li>
+</ul>
+</nav>
+</details>
+</div>
+</header>
+    <!-- /workbench-header -->
 
-    <header class="hero-band">
-      <div class="wood" aria-hidden="true"></div>
-      <script>
-        // A new wood grain on each load: a random seed and grain size.
-        ;(() => {
-          const wood = document.currentScript.previousElementSibling
-          const s = Math.floor(Math.random() * 10000)
-          const f = `${(0.0004 + Math.random() * 0.0004).toFixed(5)} ${(0.007 + Math.random() * 0.005).toFixed(4)}`
-          const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' preserveAspectRatio='none'><filter id='g' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='2' seed='${s}'/><feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 0.83  0 0 0 0 0.64  1 0 0 0 0'/><feComponentTransfer><feFuncA type='table' tableValues='0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0 0 0.35 1 0.35 0 0'/></feComponentTransfer></filter><rect width='1600' height='900' filter='url(#g)'/></svg>`
-          wood.style.backgroundImage = `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`
-        })()
-      </script>
-      <div class="container hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Wire codecs, shapes and values for WarpDrive</p>
-          <h1>Money, dates and decimals <span class="gradient-text">as value objects</span>.</h1>
-          <p class="hero-sub">
+    <!-- The Scribe palette of this site. On ember-workbench.dev the palette of the Workbench takes its place. -->
+    <div
+      data-scribe-palette
+      data-index="search-index.json"
+      data-label="Search the guide"
+      hidden
+    ></div>
+    <div class="wb-page" style="--a: #76a518; --at: #b4ce80">
+      <header class="px top" id="top">
+        <h1>Money, dates and decimals as value objects</h1>
+        <div>
+          <p class="s2">
             Your API sends strings and loose JSON. Millwork converts them to money, dates, decimals,
-            phone numbers, colours and nested shapes. These objects compare by value, track their
-            edits and go back to the wire in their first format. For WarpDrive and ember-data.
+            phone numbers, colours and nested shapes.
           </p>
-          <div class="hero-actions">
-            <a href="#install" role="button">Get started</a>
-            <a href="guide/" role="button" class="ghost">Read the guide</a>
-            <a href="https://github.com/ember-workbench/millwork" role="button" class="ghost">
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-                <path
-                  fill="currentColor"
-                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
-                />
-              </svg>
-              GitHub
-            </a>
+          <div class="acts">
+            <a class="b1" href="#install">Get started</a
+            ><a class="b2" href="guide/">Read the guide</a>
           </div>
-          <div class="install">
-            <span class="prompt" aria-hidden="true">$</span>
-            <code>npm i @millwork-ts/core @millwork-ts/warp-drive</code>
-          </div>
-          <div class="install">
-            <span class="prompt" aria-hidden="true">$</span>
-            <code>npx @millwork-ts/cli add luxon</code>
-          </div>
-          <p class="install-note">
-            Then install a package for each peer library that you use, or copy the source of the
-            package into your app and own it.
-          </p>
         </div>
+      </header>
 
-        <svg
-          class="hero-art"
-          viewBox="0 0 640 400"
-          role="img"
-          aria-labelledby="hero-art-title"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <title id="hero-art-title">
-            Raw JSON from the server goes through a codec and comes out as finished parts: a Money
-            value, a ZonedDateTime value and an Address shape.
-          </title>
-          <defs>
-            <linearGradient id="mill-stroke" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#a3e635" />
-              <stop offset="1" stop-color="#4d7c0f" stop-opacity="0.4" />
-            </linearGradient>
-            <filter id="mill-blur" x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation="18" />
-            </filter>
-            <path id="flow-0" pathLength="100" d="M200 110 C230 110 230 200 258 200" />
-            <path id="flow-1" pathLength="100" d="M200 200 L258 200" />
-            <path id="flow-2" pathLength="100" d="M200 290 C230 290 230 200 258 200" />
-            <path id="flow-3" pathLength="100" d="M382 200 C410 200 410 110 438 110" />
-            <path id="flow-4" pathLength="100" d="M382 200 L438 200" />
-            <path id="flow-5" pathLength="100" d="M382 200 C410 200 410 290 438 290" />
-          </defs>
-
-          <text class="group" x="100" y="40" text-anchor="middle">Stock</text>
-          <text class="group" x="320" y="40" text-anchor="middle">Codec</text>
-          <text class="group" x="535" y="40" text-anchor="middle">Parts</text>
-
-          <g class="flow">
-            <use href="#flow-0" />
-            <use href="#flow-1" />
-            <use href="#flow-2" />
-            <use href="#flow-3" />
-            <use href="#flow-4" />
-            <use href="#flow-5" />
-          </g>
-          <g class="pulses">
-            <use href="#flow-0" style="--i: 0" />
-            <use href="#flow-1" style="--i: 1" />
-            <use href="#flow-2" style="--i: 2" />
-            <use href="#flow-3" style="--i: 3" />
-            <use href="#flow-4" style="--i: 4" />
-            <use href="#flow-5" style="--i: 5" />
-          </g>
-
-          <g class="stock">
-            <rect x="0" y="86" width="200" height="48" rx="8" />
-            <text x="12" y="106">{ "amount": "19.99",</text>
-            <text x="12" y="123">"currency": "USD" }</text>
-            <rect x="0" y="176" width="200" height="48" rx="8" />
-            <text x="12" y="196">"2026-12-01T14:30</text>
-            <text x="12" y="213">-05:00[America/Toronto]"</text>
-            <rect x="0" y="266" width="200" height="48" rx="8" />
-            <text x="12" y="286">{ "city": "Toronto",</text>
-            <text x="12" y="303">"zip": "M5V" }</text>
-          </g>
-
-          <g class="mill">
-            <rect class="mill-glow" x="262" y="160" width="116" height="80" rx="14" />
-            <rect x="258" y="156" width="124" height="88" rx="14" />
-            <text x="320" y="190">hydrate</text>
-            <text x="320" y="212">serialize</text>
-            <text class="muted" x="320" y="232">equals</text>
-          </g>
-
-          <g class="part">
-            <rect x="438" y="82" width="200" height="56" rx="10" />
-            <text class="kind" x="452" y="102">value</text>
-            <text class="name" x="452" y="124">Money 19.99 USD</text>
-            <rect x="438" y="172" width="200" height="56" rx="10" />
-            <text class="kind" x="452" y="192">value</text>
-            <text class="name" x="452" y="214">ZonedDateTime</text>
-            <rect x="438" y="262" width="200" height="56" rx="10" />
-            <text class="kind" x="452" y="282">shape</text>
-            <text class="name" x="452" y="304">Address</text>
-            <text class="note" x="532" y="304">isDirty</text>
-          </g>
-        </svg>
+      <div
+        class="stage"
+        role="img"
+        aria-label="An example app that uses Millwork. Each tag names a part."
+      >
+        <div class="in14">
+          <div class="fg" style="height: 520px">
+            <div class="a f0 lr" style="left: 0; top: 0; bottom: 0; width: 340px">
+              <h4 style="padding: 20px 26px 0">The JSON of the API</h4>
+              <pre style="padding: 14px 26px; font-size: 13px; line-height: 26px">{
+  <i class="t">"total"</i>: {
+    <i class="t">"amount"</i>: <i class="t">"4850.00"</i>,
+    <i class="t">"currency"</i>: <i class="t">"CAD"</i>
+  },
+  <i class="t">"deliveryDate"</i>: <i class="t">"2027-01-11"</i>,
+  <i class="t">"deposit"</i>: <i class="t">"0.25"</i>,
+  <i class="t">"phone"</i>: <i class="t">"+16045550142"</i>,
+  <i class="t">"finish"</i>: <i class="t">"#b98a54"</i>,
+  <i class="t">"shipTo"</i>: { <i class="t">"city"</i>: <i class="t">"Vancouver"</i> }
+}</pre>
+            </div>
+            <h4 class="a" style="left: 380px; top: 20px">Value objects</h4>
+            <h4 class="a" style="left: 726px; top: 20px">The order page</h4>
+            <svg class="a" style="inset: 0" width="1040" height="520" aria-hidden="true">
+              <path
+                d="M300 96C340 96 340 104 380 104"
+                fill="none"
+                stroke="var(--a)"
+                stroke-width="1.6"
+                opacity=".75"
+              />
+              <path d="M646 104H716" stroke="var(--fl2)" stroke-width="1.6" />
+              <path
+                d="M300 186C340 186 340 168 380 168"
+                fill="none"
+                stroke="var(--a)"
+                stroke-width="1.6"
+                opacity=".75"
+              />
+              <path d="M646 168H716" stroke="var(--fl2)" stroke-width="1.6" />
+              <path
+                d="M300 212C340 212 340 232 380 232"
+                fill="none"
+                stroke="var(--a)"
+                stroke-width="1.6"
+                opacity=".75"
+              />
+              <path d="M646 232H716" stroke="var(--fl2)" stroke-width="1.6" />
+              <path
+                d="M300 238C340 238 340 296 380 296"
+                fill="none"
+                stroke="var(--a)"
+                stroke-width="1.6"
+                opacity=".75"
+              />
+              <path d="M646 296H716" stroke="var(--fl2)" stroke-width="1.6" />
+              <path
+                d="M300 264C340 264 340 360 380 360"
+                fill="none"
+                stroke="var(--a)"
+                stroke-width="1.6"
+                opacity=".75"
+              />
+              <path d="M646 360H716" stroke="var(--fl2)" stroke-width="1.6" />
+              <path
+                d="M300 290C340 290 340 424 380 424"
+                fill="none"
+                stroke="var(--a)"
+                stroke-width="1.6"
+                opacity=".75"
+              />
+              <path d="M646 424H716" stroke="var(--fl2)" stroke-width="1.6" />
+            </svg>
+            <div
+              class="a cd r sb"
+              style="left: 380px; top: 81px; width: 266px; height: 46px; padding: 0 14px"
+            >
+              <b class="q">total</b><span class="mo ac">Money</span>
+            </div>
+            <div
+              class="a cd r sb"
+              style="left: 380px; top: 145px; width: 266px; height: 46px; padding: 0 14px"
+            >
+              <b class="q">deliveryDate</b><span class="mo ac">PlainDate</span>
+            </div>
+            <div
+              class="a cd r sb"
+              style="left: 380px; top: 209px; width: 266px; height: 46px; padding: 0 14px"
+            >
+              <b class="q">deposit</b><span class="mo ac">Decimal</span>
+            </div>
+            <div
+              class="a cd r sb"
+              style="left: 380px; top: 273px; width: 266px; height: 46px; padding: 0 14px"
+            >
+              <b class="q">phone</b><span class="mo ac">PhoneNumber</span>
+            </div>
+            <div
+              class="a cd r sb"
+              style="left: 380px; top: 337px; width: 266px; height: 46px; padding: 0 14px"
+            >
+              <b class="q">finish</b><span class="mo ac">Color</span>
+            </div>
+            <div
+              class="a cd r sb"
+              style="left: 380px; top: 401px; width: 266px; height: 46px; padding: 0 14px"
+            >
+              <b class="q">shipTo</b><span class="mo ac">Shape Address</span>
+            </div>
+            <div class="a r sb" style="left: 726px; right: 30px; top: 81px; height: 46px">
+              <span class="m">Total</span><b class="q num" style="font-size: 15.5px">$4,850.00</b>
+            </div>
+            <div class="a r sb" style="left: 726px; right: 30px; top: 145px; height: 46px">
+              <span class="m">Delivery</span
+              ><b class="q num" style="font-size: 15.5px">Monday 11 January</b>
+            </div>
+            <div class="a r sb" style="left: 726px; right: 30px; top: 209px; height: 46px">
+              <span class="m">Deposit</span><b class="q num" style="font-size: 15.5px">$1,212.50</b>
+            </div>
+            <div class="a r sb" style="left: 726px; right: 30px; top: 273px; height: 46px">
+              <span class="m">Phone</span
+              ><b class="q num" style="font-size: 15.5px">(604) 555-0142</b>
+            </div>
+            <div class="a r sb" style="left: 726px; right: 30px; top: 337px; height: 46px">
+              <span class="m">Finish</span
+              ><b class="q num" style="font-size: 15.5px"
+                ><span class="r" style="gap: 9px"
+                  ><span
+                    style="width: 18px; height: 18px; border-radius: 5px; background: #b98a54"
+                  ></span
+                  >Light oak</span
+                ></b
+              >
+            </div>
+            <div class="a r sb" style="left: 726px; right: 30px; top: 401px; height: 46px">
+              <span class="m">Ship to</span><b class="q num" style="font-size: 15.5px">Vancouver</b>
+            </div>
+            <div
+              class="a lt mo s"
+              style="
+                left: 340px;
+                right: 0;
+                bottom: 0;
+                height: 52px;
+                padding: 0 40px;
+                display: flex;
+                align-items: center;
+                font-size: 12.5px;
+                gap: 28px;
+              "
+            >
+              <span>order.total.equals(saved)</span><span>order.shipTo.isDirty</span>
+            </div>
+          </div>
+          <span class="tg tl_" style="top: 80px; height: 24px">the wire</span
+          ><span class="wire" style="left: 192px; top: 92px; width: 22px"></span
+          ><span class="pin" style="left: 210px; top: 88px"></span
+          ><span class="tg tl_" style="top: 286px; height: 24px">a nested shape</span
+          ><span class="wire" style="left: 192px; top: 298px; width: 22px"></span
+          ><span class="pin" style="left: 210px; top: 294px"></span
+          ><span class="tg tr_" style="top: 156px; height: 24px">the screen</span
+          ><span class="wire" style="left: 1222px; top: 168px; width: 26px"></span
+          ><span class="pin" style="left: 1218px; top: 164px"></span
+          ><span class="tg tr_" style="top: 482px; height: 24px">equal by value</span
+          ><span class="wire" style="left: 960px; top: 494px; width: 288px"></span
+          ><span class="pin" style="left: 956px; top: 490px"></span>
+        </div>
       </div>
-    </header>
-
-    <main class="container">
-      <section id="why">
-        <p class="eyebrow">Why</p>
-        <h2>
-          Parse each field once, at the edge of the app<a
-            class="section-link"
-            href="#why"
-            aria-label="Link to “Parse each field once, at the edge of the app”"
-            >#</a
-          >
-        </h2>
-        <p>
-          A money field arrives as JSON. Each component that shows it repeats the same parse, float
-          math and format. Parse it once, at the edge of the store. Then every component gets a real
-          <code>Money</code>.
-        </p>
-        <div class="grid">
-          <article>
-            <header>Before: raw JSON, in every component</header>
-            <pre><code class="language-ts">// { "total": { "amount": "19.99", "currency": "USD" } }
+      <main id="main">
+        <section id="why" class="px scn">
+          <h2>
+            Parse each field once, at the edge of the app<a
+              class="section-link"
+              href="#why"
+              aria-label="Link to “Parse each field once, at the edge of the app”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            A money field arrives as JSON. Each component that shows it repeats the same parse,
+            float math and format. Parse it once, at the edge of the store. Then every component
+            gets a real
+            <code>Money</code>.
+          </p>
+          <div class="win duo p2">
+            <div>
+              <div class="bar">With JSON, in every component</div>
+              <pre
+                class="cb"
+              ><code class="language-ts">// { "total": { "amount": "19.99", "currency": "USD" } }
 const { amount, currency } = order.total
 const cents = Math.round(parseFloat(amount) * 100)
 const label = `${(cents / 100).toFixed(2)} ${currency}`
 
 // Dirty? Compare JSON by hand.
 JSON.stringify(order.total) !== JSON.stringify(saved)</code></pre>
-          </article>
-          <article>
-            <header>After: a real value, from the record</header>
-            <pre><code class="language-ts">// valueField('total', 'money', { wire: 'decimal' })
+            </div>
+            <div>
+              <div class="bar">With Millwork, from the record</div>
+              <pre
+                class="cb"
+              ><code class="language-ts">// valueField('total', 'money', { wire: 'decimal' })
 order.total.toDecimalString() // "19.99"
 order.total.currency // "USD"
 order.total.equals(saved) // compares by value
 
 // The read is memoized, so identity holds.
 order.total === order.total // true</code></pre>
-          </article>
-        </div>
-
-        <div class="features">
-          <article>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z" />
-            </svg>
-            <h3>Bad data is <code>undefined</code></h3>
-            <p>
-              A field the codec cannot read is <code>undefined</code> with one warning. One bad
-              field does not fail the whole response.
-            </p>
-          </article>
-          <article>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 9h14M5 15h14" />
-            </svg>
-            <h3>Equal by value</h3>
-            <p>
-              Each codec has an <code>equals</code>. <code>19.99 USD</code> equals
-              <code>19.990 USD</code>, so a write of an equal value clears the dirty flag.
-            </p>
-          </article>
-          <article>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 12h16M14 6l6 6-6 6" />
-            </svg>
-            <h3>Plain JSON in the cache</h3>
-            <p>
-              The WarpDrive cache keeps the raw wire form. The record gives the value.
-              <code>serialize</code> writes the same wire form back.
-            </p>
-          </article>
-          <article>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 7h16M4 12h10M4 17h6" />
-            </svg>
-            <h3>Dirty by path</h3>
-            <p>
-              A shape knows which nested field changed. <code>rollback(['city'])</code> undoes one
-              field and keeps the others.
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section id="shapes-and-values">
-        <p class="eyebrow">Two kinds of part</p>
-        <h2>
-          Shapes and values<a
-            class="section-link"
-            href="#shapes-and-values"
-            aria-label="Link to “Shapes and values”"
-            >#</a
-          >
-        </h2>
-        <p>
-          A record is an entity: it has an id. The parts inside it do not. Millwork gives you two
-          kinds, the same split as in
-          <a
-            href="https://enterprisecraftsmanship.com/posts/entity-vs-value-object-the-ultimate-list-of-differences/"
-            >entity vs value object</a
-          >.
-        </p>
-        <div class="table-wrap">
-          <table class="striped terms">
-            <thead>
-              <tr>
-                <th scope="col">Kind</th>
-                <th scope="col">Identity</th>
-                <th scope="col">Mutable</th>
-                <th scope="col">Dirty and rollback</th>
-                <th scope="col">Equality</th>
-                <th scope="col">Example</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">entity</th>
-                <td>yes (id)</td>
-                <td>yes</td>
-                <td>the record</td>
-                <td>by id</td>
-                <td>an <code>Order</code> record</td>
-              </tr>
-              <tr>
-                <th scope="row">shape</th>
-                <td>no</td>
-                <td>yes, in place</td>
-                <td>yes, by path</td>
-                <td>field by field</td>
-                <td>an <code>Address</code> a form edits</td>
-              </tr>
-              <tr>
-                <th scope="row">value</th>
-                <td>no</td>
-                <td>no</td>
-                <td>replace it whole</td>
-                <td>codec <code>equals</code></td>
-                <td><code>Money</code>, a date, a <code>LatLng</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="grid">
-          <article>
-            <header>A shape: edit it in place</header>
-            <pre><code class="language-ts">import { Shape, field } from '@millwork-ts/core'
+            </div>
+          </div>
+          <div class="win">
+            <div class="pn p2">
+              <div>
+                <h3>Bad data is <code>undefined</code></h3>
+                <p>
+                  A field the codec cannot read is <code>undefined</code> with one warning. One bad
+                  field does not fail the whole response.
+                </p>
+              </div>
+              <div>
+                <h3>Equal by value</h3>
+                <p>
+                  Each codec has an <code>equals</code>. <code>19.99 USD</code> equals
+                  <code>19.990 USD</code>, so a write of an equal value clears the dirty flag.
+                </p>
+              </div>
+              <div>
+                <h3>Plain JSON in the cache</h3>
+                <p>
+                  The WarpDrive cache keeps the raw wire form. The record gives the value.
+                  <code>serialize</code> writes the same wire form back.
+                </p>
+              </div>
+              <div>
+                <h3>Dirty by path</h3>
+                <p>
+                  A shape knows which nested field changed. <code>rollback(['city'])</code> undoes
+                  one field and keeps the others.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="shapes-and-values" class="px scn">
+          <h2>
+            Shapes and values<a
+              class="section-link"
+              href="#shapes-and-values"
+              aria-label="Link to “Shapes and values”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            A record is an entity: it has an id. The parts inside it do not. Millwork gives you two
+            kinds, the same split as in
+            <a
+              href="https://enterprisecraftsmanship.com/posts/entity-vs-value-object-the-ultimate-list-of-differences/"
+              >entity vs value object</a
+            >.
+          </p>
+          <div class="tbl gap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Identity</th>
+                  <th scope="col">Mutable</th>
+                  <th scope="col">Dirty and rollback</th>
+                  <th scope="col">Equality</th>
+                  <th scope="col">Example</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">entity</th>
+                  <td>yes (id)</td>
+                  <td>yes</td>
+                  <td>the record</td>
+                  <td>by id</td>
+                  <td>an <code>Order</code> record</td>
+                </tr>
+                <tr>
+                  <th scope="row">shape</th>
+                  <td>no</td>
+                  <td>yes, in place</td>
+                  <td>yes, by path</td>
+                  <td>field by field</td>
+                  <td>an <code>Address</code> a form edits</td>
+                </tr>
+                <tr>
+                  <th scope="row">value</th>
+                  <td>no</td>
+                  <td>no</td>
+                  <td>replace it whole</td>
+                  <td>codec <code>equals</code></td>
+                  <td><code>Money</code>, a date, a <code>LatLng</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="win duo p2">
+            <div>
+              <div class="bar">A shape: edit it in place</div>
+              <pre
+                class="cb"
+              ><code class="language-ts">import { Shape, field } from '@millwork-ts/core'
 
 export class Address extends Shape {
   static override type = 'address'
@@ -377,10 +425,12 @@ order.shipTo.city = 'Montreal'
 order.shipTo.isDirty // true
 order.shipTo.changes() // [{ kind: 'set', path: ['city'], … }]
 order.shipTo.rollback(['city'])</code></pre>
-          </article>
-          <article>
-            <header>A value: replace it whole</header>
-            <pre><code class="language-ts">import { Value, field, type Money } from '@millwork-ts/core'
+            </div>
+            <div>
+              <div class="bar">A value: replace it whole</div>
+              <pre
+                class="cb"
+              ><code class="language-ts">import { Value, field, type Money } from '@millwork-ts/core'
 
 export class Price extends Value {
   static override type = 'price'
@@ -391,33 +441,35 @@ export class Price extends Value {
 
 price.label = 'Sale' // TypeError: a value is immutable
 line.price = price.with({ label: 'Sale' })</code></pre>
-          </article>
-        </div>
-        <p>
-          The <code>declare</code> form is for Ember, which compiles legacy decorators. With
-          standard decorators, write <code>@field accessor city!: string</code>. A JSON form,
-          <code>shape({ type, fields })</code>, has the same power.
-        </p>
-      </section>
-
-      <section id="doors">
-        <p class="eyebrow">Wire it up</p>
-        <h2>
-          Use it with SchemaRecord or legacy models<a
-            class="section-link"
-            href="#doors"
-            aria-label="Link to “Use it with SchemaRecord or legacy models”"
-            >#</a
-          >
-        </h2>
-        <p>
-          Use SchemaRecord with JSON schemas, or keep the class form on a legacy-mode store. Both
-          read the same codecs and the same shape classes.
-        </p>
-        <div class="doors">
-          <article>
-            <header>SchemaRecord: JSON schemas</header>
-            <pre><code class="language-ts">import { withDefaults } from '@warp-drive/core/reactive'
+            </div>
+          </div>
+          <div class="after">
+            <p>
+              The <code>declare</code> form is for Ember, which compiles legacy decorators. With
+              standard decorators, write <code>@field accessor city!: string</code>. A JSON form,
+              <code>shape({ type, fields })</code>, has the same power.
+            </p>
+          </div>
+        </section>
+        <section id="doors" class="px scn">
+          <h2>
+            Use it with SchemaRecord or legacy models<a
+              class="section-link"
+              href="#doors"
+              aria-label="Link to “Use it with SchemaRecord or legacy models”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Use SchemaRecord with JSON schemas, or keep the class form on a legacy-mode store. Both
+            read the same codecs and the same shape classes.
+          </p>
+          <div class="win duo p2">
+            <div>
+              <div class="bar">SchemaRecord: JSON schemas</div>
+              <pre
+                class="cb"
+              ><code class="language-ts">import { withDefaults } from '@warp-drive/core/reactive'
 import {
   checkout,
   shapeArrayField,
@@ -438,10 +490,12 @@ export const OrderSchema = withDefaults({
 // A Polaris record is immutable. Edit a copy.
 const draft = await checkout(order)
 draft.shipTo.city = 'Montreal'</code></pre>
-          </article>
-          <article>
-            <header>Legacy: the class form</header>
-            <pre><code class="language-ts">import type { Money, ShapeArray } from '@millwork-ts/core'
+            </div>
+            <div>
+              <div class="bar">Legacy: the class form</div>
+              <pre
+                class="cb"
+              ><code class="language-ts">import type { Money, ShapeArray } from '@millwork-ts/core'
 import {
   modelSchema,
   shape,
@@ -460,262 +514,253 @@ export const OrderSchema = withDefaults(modelSchema('order', OrderFields))
 
 // On a Model, a value is a plain @attr transform:
 // @attr('money', { wire: 'decimal' }) declare total: Money</code></pre>
-          </article>
-        </div>
-        <p>
-          One call gives the store every Millwork Transformation:
-          <code>transformations: transformations()</code>. See
-          <a href="guide/#schema-record">the guide</a> for the store set-up and
-          <a href="guide/#limits">the known limits</a>.
-        </p>
-      </section>
-
-      <section id="contract">
-        <p class="eyebrow">One contract</p>
-        <h2>
-          Generate the code from your API contract<a
-            class="section-link"
-            href="#contract"
-            aria-label="Link to “Generate the code from your API contract”"
-            >#</a
-          >
-        </h2>
-        <p>
-          Point <code>millwork-codegen</code> at an OpenAPI, JSON:API, GraphQL or JSON Schema
-          contract. It writes the WarpDrive schemas and the Millwork shapes and values. It also
-          writes the <a href="https://ember-workbench.dev/real-enums/">real-enums</a> classes, the
-          <a href="https://ember-workbench.dev/ember-formwright/">Formwright</a> validators and the
-          <a href="https://ember-workbench.dev/harnessed/">harnessed</a> mocks. When the contract
-          changes, run it again. In CI, <code>--check</code> finds files that differ from the
-          contract.
-        </p>
-        <pre><code class="language-bash">npx millwork-codegen
+            </div>
+          </div>
+          <div class="after">
+            <p>
+              One call gives the store every Millwork Transformation:
+              <code>transformations: transformations()</code>. See
+              <a href="guide/#schema-record">the guide</a> for the store set-up and
+              <a href="guide/#limits">the known limits</a>.
+            </p>
+          </div>
+        </section>
+        <section id="contract" class="px scn">
+          <div class="side top-side">
+            <div>
+              <h2>
+                Generate the code from your API contract<a
+                  class="section-link"
+                  href="#contract"
+                  aria-label="Link to “Generate the code from your API contract”"
+                  >#</a
+                >
+              </h2>
+            </div>
+            <div class="flow">
+              <p>
+                Point <code>millwork-codegen</code> at an OpenAPI, JSON:API, GraphQL or JSON Schema
+                contract. It writes the WarpDrive schemas and the Millwork shapes and values. It
+                also writes the
+                <a href="https://ember-workbench.dev/real-enums/">real-enums</a> classes, the
+                <a href="https://ember-workbench.dev/formwright/">Formwright</a> validators and the
+                <a href="https://ember-workbench.dev/harnessed/">harnessed</a> mocks. When the
+                contract changes, run it again. In CI, <code>--check</code> finds files that differ
+                from the contract.
+              </p>
+              <div class="win">
+                <div class="bar">Terminal</div>
+                <pre class="cb"><code class="language-bash">npx millwork-codegen
 # millwork-codegen: wrote 11 files to app/generated</code></pre>
-        <p><a href="codegen/">Read the codegen guide</a>.</p>
-      </section>
-
-      <section id="packages">
-        <p class="eyebrow">Packages</p>
-        <h2>
-          One package for each peer library<a
-            class="section-link"
-            href="#packages"
-            aria-label="Link to “One package for each peer library”"
-            >#</a
-          >
-        </h2>
-        <p>
-          Core has no dependencies on Ember or a peer library. Add a package only for the library
-          that you already use. Each codec name is what a field puts in its schema.
-        </p>
-        <div class="packages">
-          <article>
-            <h3><a href="https://www.npmjs.com/package/@millwork-ts/core">@millwork-ts/core</a></h3>
-            <p class="peer">No peer. Shapes, values, the codec contract.</p>
-            <p class="codecs">
-              <code>money</code> <code>decimal</code> <code>bigint</code> <code>number-string</code>
-              <code>percent</code> <code>ratio</code> <code>boolean-ish</code> <code>url</code>
-              <code>email</code> <code>uuid</code> <code>ulid</code> <code>snowflake</code>
-              <code>country</code> <code>currency-code</code> <code>language</code>
-              <code>locale</code> <code>time-zone</code> <code>latlng</code> <code>geojson</code>
-              <code>bytes</code> <code>byte-size</code> <code>bitflags</code> <code>mime-type</code>
-              <code>i18n-text</code>
+              </div>
+              <p><a href="codegen/">Read the codegen guide</a>.</p>
+            </div>
+          </div>
+        </section>
+        <section id="packages" class="px scn">
+          <h2>
+            One package for each peer library<a
+              class="section-link"
+              href="#packages"
+              aria-label="Link to “One package for each peer library”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Core has no dependencies on Ember or a peer library. Add a package only for the library
+            that you already use. Each codec name is what a field puts in its schema. Each package
+            is under <code>@millwork-ts</code> on npm.
+          </p>
+          <div class="g4">
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/core">core</a></h3>
+              <p>No peer. Shapes, values, the codec contract.</p>
+              <p class="codecs">
+                <code>money</code> <code>decimal</code> <code>bigint</code>
+                <code>number-string</code> <code>percent</code> <code>ratio</code>
+                <code>boolean-ish</code> <code>url</code> <code>email</code> <code>uuid</code>
+                <code>ulid</code> <code>snowflake</code> <code>country</code>
+                <code>currency-code</code> <code>language</code> <code>locale</code>
+                <code>time-zone</code> <code>latlng</code> <code>geojson</code> <code>bytes</code>
+                <code>byte-size</code> <code>bitflags</code> <code>mime-type</code>
+                <code>i18n-text</code>
+              </p>
+            </div>
+            <div>
+              <h3>
+                <a href="https://www.npmjs.com/package/@millwork-ts/warp-drive">warp-drive</a>
+              </h3>
+              <p>Peer: <code>@warp-drive/core</code> 5.8 or later.</p>
+              <p class="codecs">
+                <code>transformations</code> <code>valueField</code> <code>shapeField</code>
+                <code>shapeArrayField</code> <code>checkout</code>, and <code>/legacy</code>:
+                <code>@attr</code> transforms, <code>@shape</code>, <code>@value</code>,
+                <code>modelSchema</code>
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/codegen">codegen</a></h3>
+              <p>A dev tool. No run-time peer.</p>
+              <p class="codecs">
+                The <code>millwork-codegen</code> CLI: OpenAPI, JSON:API and GraphQL to WarpDrive,
+                Millwork, real-enums, Formwright and harnessed code
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/cli">cli</a></h3>
+              <p>A dev tool. No run-time peer.</p>
+              <p class="codecs">
+                The <code>millwork</code> CLI: copies the source of a codec package into your app,
+                and updates it
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/contract">contract</a></h3>
+              <p>Peer: <code>@millwork-ts/core</code>. For generated code.</p>
+              <p class="codecs">
+                <code>enumCodec</code> <code>modelSchema</code> <code>toJsonApi</code>
+                <code>contractHandler</code>
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/temporal">temporal</a></h3>
+              <p>Peer: <code>temporal-polyfill</code>, optional.</p>
+              <p class="codecs">
+                <code>date</code> <code>time</code> <code>local-datetime</code>
+                <code>datetime</code> <code>zoned-datetime</code> <code>epoch</code>
+                <code>year-month</code> <code>duration</code> <code>interval</code>
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/luxon">luxon</a></h3>
+              <p>Peer: <code>luxon</code>.</p>
+              <p class="codecs">
+                <code>date</code> <code>time</code> <code>local-datetime</code>
+                <code>datetime</code> <code>zoned-datetime</code> <code>epoch</code>
+                <code>year-month</code> <code>duration</code> <code>interval</code>
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/date-fns">date-fns</a></h3>
+              <p>Peers: <code>date-fns</code>, <code>@date-fns/tz</code>.</p>
+              <p class="codecs">
+                <code>date</code> <code>datetime</code> <code>epoch</code> <code>duration</code>
+                <code>interval</code>, and <code>zoned-datetime</code> from <code>/tz</code>
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/dayjs">dayjs</a></h3>
+              <p>Peer: <code>dayjs</code>.</p>
+              <p class="codecs">
+                <code>date</code> <code>time</code> <code>local-datetime</code>
+                <code>datetime</code> <code>zoned-datetime</code> <code>epoch</code>
+                <code>year-month</code> <code>duration</code>
+              </p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/dinero">dinero</a></h3>
+              <p>Peer: <code>dinero.js</code> v2.</p>
+              <p class="codecs"><code>dinero</code>, all five money wire forms</p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/decimal">decimal</a></h3>
+              <p>
+                Peer: <code>decimal.js</code>, <code>big.js</code> or <code>bignumber.js</code>.
+              </p>
+              <p class="codecs"><code>decimalCodec(lib)</code> gives <code>big-decimal</code></p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/phone">phone</a></h3>
+              <p>Peer: <code>libphonenumber-js</code>.</p>
+              <p class="codecs"><code>phone</code>, E.164 and national numbers</p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/color">color</a></h3>
+              <p>Peer: <code>culori</code>.</p>
+              <p class="codecs"><code>color</code>: hex, rgb, hsl, oklch</p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/quantity">quantity</a></h3>
+              <p>Peer: <code>js-quantities</code>.</p>
+              <p class="codecs"><code>quantity</code>, units of measure</p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/semver">semver</a></h3>
+              <p>Peer: <code>semver</code>.</p>
+              <p class="codecs"><code>semver</code></p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/ip">ip</a></h3>
+              <p>Peer: <code>ipaddr.js</code>.</p>
+              <p class="codecs"><code>ip</code> <code>cidr</code></p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/rrule">rrule</a></h3>
+              <p>Peer: <code>rrule</code>.</p>
+              <p class="codecs"><code>rrule</code>, RFC 5545 recurrence</p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/cron">cron</a></h3>
+              <p>Peer: <code>croner</code>.</p>
+              <p class="codecs"><code>cron</code>, 5 or 6 fields</p>
+            </div>
+            <div>
+              <h3><a href="https://www.npmjs.com/package/@millwork-ts/geo">geo</a></h3>
+              <p>Peers: <code>ngeohash</code>, and a WKT library.</p>
+              <p class="codecs"><code>wkt</code> <code>geohash</code></p>
+            </div>
+          </div>
+          <div class="after">
+            <p>
+              As with shadcn/ui, you can own the code.
+              <code>npx @millwork-ts/cli add luxon</code> copies the source of
+              <code>@millwork-ts/luxon</code> into your app, so that you can change it. The copy
+              still uses <code>@millwork-ts/core</code> from npm. Register its codecs, and
+              <code>transformations()</code> gives them to the store.
             </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/warp-drive"
-                >@millwork-ts/warp-drive</a
-              >
-            </h3>
-            <p class="peer">Peer: <code>@warp-drive/core</code> 5.8 or later.</p>
-            <p class="codecs">
-              <code>transformations</code> <code>valueField</code> <code>shapeField</code>
-              <code>shapeArrayField</code> <code>checkout</code>, and <code>/legacy</code>:
-              <code>@attr</code> transforms, <code>@shape</code>, <code>@value</code>,
-              <code>modelSchema</code>
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/codegen">@millwork-ts/codegen</a>
-            </h3>
-            <p class="peer">A dev tool. No run-time peer.</p>
-            <p class="codecs">
-              The <code>millwork-codegen</code> CLI: OpenAPI, JSON:API and GraphQL to WarpDrive,
-              Millwork, real-enums, Formwright and harnessed code
-            </p>
-          </article>
-          <article>
-            <h3><a href="https://www.npmjs.com/package/@millwork-ts/cli">@millwork-ts/cli</a></h3>
-            <p class="peer">A dev tool. No run-time peer.</p>
-            <p class="codecs">
-              The <code>millwork</code> CLI: copies the source of a codec package into your app, and
-              updates it
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/contract"
-                >@millwork-ts/contract</a
-              >
-            </h3>
-            <p class="peer">Peer: <code>@millwork-ts/core</code>. For generated code.</p>
-            <p class="codecs">
-              <code>enumCodec</code> <code>modelSchema</code> <code>toJsonApi</code>
-              <code>contractHandler</code>
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/temporal"
-                >@millwork-ts/temporal</a
-              >
-            </h3>
-            <p class="peer">Peer: <code>temporal-polyfill</code>, optional.</p>
-            <p class="codecs">
-              <code>date</code> <code>time</code> <code>local-datetime</code> <code>datetime</code>
-              <code>zoned-datetime</code> <code>epoch</code> <code>year-month</code>
-              <code>duration</code> <code>interval</code>
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/luxon">@millwork-ts/luxon</a>
-            </h3>
-            <p class="peer">Peer: <code>luxon</code>.</p>
-            <p class="codecs">
-              <code>date</code> <code>time</code> <code>local-datetime</code> <code>datetime</code>
-              <code>zoned-datetime</code> <code>epoch</code> <code>year-month</code>
-              <code>duration</code> <code>interval</code>
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/date-fns"
-                >@millwork-ts/date-fns</a
-              >
-            </h3>
-            <p class="peer">Peers: <code>date-fns</code>, <code>@date-fns/tz</code>.</p>
-            <p class="codecs">
-              <code>date</code> <code>datetime</code> <code>epoch</code> <code>duration</code>
-              <code>interval</code>, and <code>zoned-datetime</code> from <code>/tz</code>
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/dayjs">@millwork-ts/dayjs</a>
-            </h3>
-            <p class="peer">Peer: <code>dayjs</code>.</p>
-            <p class="codecs">
-              <code>date</code> <code>time</code> <code>local-datetime</code> <code>datetime</code>
-              <code>zoned-datetime</code> <code>epoch</code> <code>year-month</code>
-              <code>duration</code>
-            </p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/dinero">@millwork-ts/dinero</a>
-            </h3>
-            <p class="peer">Peer: <code>dinero.js</code> v2.</p>
-            <p class="codecs"><code>dinero</code>, all five money wire forms</p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/decimal">@millwork-ts/decimal</a>
-            </h3>
-            <p class="peer">
-              Peer: <code>decimal.js</code>, <code>big.js</code> or <code>bignumber.js</code>.
-            </p>
-            <p class="codecs"><code>decimalCodec(lib)</code> gives <code>big-decimal</code></p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/phone">@millwork-ts/phone</a>
-            </h3>
-            <p class="peer">Peer: <code>libphonenumber-js</code>.</p>
-            <p class="codecs"><code>phone</code>, E.164 and national numbers</p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/color">@millwork-ts/color</a>
-            </h3>
-            <p class="peer">Peer: <code>culori</code>.</p>
-            <p class="codecs"><code>color</code>: hex, rgb, hsl, oklch</p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/quantity"
-                >@millwork-ts/quantity</a
-              >
-            </h3>
-            <p class="peer">Peer: <code>js-quantities</code>.</p>
-            <p class="codecs"><code>quantity</code>, units of measure</p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/semver">@millwork-ts/semver</a>
-            </h3>
-            <p class="peer">Peer: <code>semver</code>.</p>
-            <p class="codecs"><code>semver</code></p>
-          </article>
-          <article>
-            <h3><a href="https://www.npmjs.com/package/@millwork-ts/ip">@millwork-ts/ip</a></h3>
-            <p class="peer">Peer: <code>ipaddr.js</code>.</p>
-            <p class="codecs"><code>ip</code> <code>cidr</code></p>
-          </article>
-          <article>
-            <h3>
-              <a href="https://www.npmjs.com/package/@millwork-ts/rrule">@millwork-ts/rrule</a>
-            </h3>
-            <p class="peer">Peer: <code>rrule</code>.</p>
-            <p class="codecs"><code>rrule</code>, RFC 5545 recurrence</p>
-          </article>
-          <article>
-            <h3><a href="https://www.npmjs.com/package/@millwork-ts/cron">@millwork-ts/cron</a></h3>
-            <p class="peer">Peer: <code>croner</code>.</p>
-            <p class="codecs"><code>cron</code>, 5 or 6 fields</p>
-          </article>
-          <article>
-            <h3><a href="https://www.npmjs.com/package/@millwork-ts/geo">@millwork-ts/geo</a></h3>
-            <p class="peer">Peers: <code>ngeohash</code>, and a WKT library.</p>
-            <p class="codecs"><code>wkt</code> <code>geohash</code></p>
-          </article>
-        </div>
-        <p>
-          As with shadcn/ui, you can own the code.
-          <code>npx @millwork-ts/cli add luxon</code> copies the source of
-          <code>@millwork-ts/luxon</code> into your app, so that you can change it. The copy still
-          uses <code>@millwork-ts/core</code> from npm. Register its codecs, and
-          <code>transformations()</code> gives them to the store.
-        </p>
-        <div class="grid">
-          <article>
-            <header>Copy it in</header>
-            <pre><code class="language-bash">$ npx @millwork-ts/cli add luxon
+          </div>
+          <div class="win duo p2">
+            <div>
+              <div class="bar">Copy it in</div>
+              <pre class="cb"><code class="language-bash">$ npx @millwork-ts/cli add luxon
 Created app/millwork/luxon/index.ts</code></pre>
-          </article>
-          <article>
-            <header>Your copy, in the store</header>
-            <pre><code class="language-ts">// app/services/store.ts
+            </div>
+            <div>
+              <div class="bar">Your copy, in the store</div>
+              <pre class="cb"><code class="language-ts">// app/services/store.ts
 import { codecs as luxon } from 'my-app/millwork/luxon/index.ts'
 import { registerCodecs } from '@millwork-ts/warp-drive'
 
 registerCodecs(luxon)</code></pre>
-          </article>
-        </div>
-      </section>
-
-      <section id="install">
-        <p class="eyebrow">Get started</p>
-        <h2>Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
-        <p>
-          Add core and the WarpDrive adapter. Then add one package for each peer library. Register
-          the adapter codecs before the store asks for its Transformations.
-        </p>
-        <pre><code class="language-bash">pnpm add @millwork-ts/core @millwork-ts/warp-drive
+            </div>
+          </div>
+        </section>
+        <section id="install" class="px scn">
+          <div class="side top-side">
+            <div>
+              <h2>
+                Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a>
+              </h2>
+              <p class="sub">
+                Add core and the WarpDrive adapter. Then add one package for each peer library.
+                Register the adapter codecs before the store asks for its Transformations.
+              </p>
+            </div>
+            <div class="flow">
+              <div class="win">
+                <div class="bar">
+                  Terminal<button type="button" class="b2 copy" data-copy="install-command">
+                    Copy
+                  </button>
+                </div>
+                <pre
+                  class="cb"
+                ><code id="install-command" class="language-bash">pnpm add @millwork-ts/core @millwork-ts/warp-drive
 pnpm add @millwork-ts/luxon luxon</code></pre>
-        <pre><code class="language-ts">// app/services/store.ts
+              </div>
+              <div class="win">
+                <div class="bar">The store</div>
+                <pre class="cb"><code class="language-ts">// app/services/store.ts
 import { codecs as luxon } from '@millwork-ts/luxon'
 import { registerCodecs, transformations } from '@millwork-ts/warp-drive'
 import { useLegacyStore } from '@warp-drive/legacy'
@@ -730,73 +775,149 @@ export default useLegacyStore({
   schemas: [OrderSchema],
   transformations: transformations(),
 })</code></pre>
-        <h3>Or copy the source in</h3>
-        <p>
-          To change a codec, copy its package into your app with the <code>millwork</code> CLI of
-          <code>@millwork-ts/cli</code>. The CLI is the <code>add</code> command of shadcn/ui, with
-          its options. It copies the source and each file that the source imports. Then it installs
-          <code>@millwork-ts/core</code> and the peer library. To update a copy, run
-          <code>add</code> again. It shows what changed, and updates the copies that you did not
-          change. It does not overwrite a change of yours without a question.
-        </p>
-        <div class="grid">
-          <pre><code class="language-bash"># copy it in
+              </div>
+            </div>
+          </div>
+          <h3 class="part">Or copy the source in</h3>
+          <div class="after">
+            <p>
+              To change a codec, copy its package into your app with the <code>millwork</code> CLI
+              of <code>@millwork-ts/cli</code>. The CLI is the <code>add</code> command of
+              shadcn/ui, with its options. It copies the source and each file that the source
+              imports. Then it installs <code>@millwork-ts/core</code> and the peer library. To
+              update a copy, run <code>add</code> again. It shows what changed, and updates the
+              copies that you did not change. It does not overwrite a change of yours without a
+              question.
+            </p>
+          </div>
+          <div class="win duo p2">
+            <div>
+              <div class="bar">Terminal</div>
+              <pre class="cb"><code class="language-bash"># copy it in
 npx @millwork-ts/cli add luxon
 # later: what changed
 npx @millwork-ts/cli add luxon --diff
 # take the new version
 npx @millwork-ts/cli add luxon --overwrite</code></pre>
-          <pre><code class="language-json">// millwork.json: the copies and their hashes
+            </div>
+            <div>
+              <div class="bar">millwork.json</div>
+              <pre
+                class="cb"
+              ><code class="language-json">// millwork.json: the copies and their hashes
 {
   "path": "app/millwork",
   "files": { "luxon/index.ts": "44372df1…" }
 }</code></pre>
-        </div>
-        <p>
-          The guide section <a href="guide/#copy">Copy the source</a> has the options and the update
-          steps.
-        </p>
-        <p>
-          Then read the <a href="guide/">guide</a>, or browse the <a href="api/">API reference</a>.
-        </p>
-      </section>
-
-      <section id="more">
-        <p class="eyebrow">More</p>
-        <h2>
-          Other Workbench tools<a
-            class="section-link"
-            href="#more"
-            aria-label="Link to “Other Workbench tools”"
-            >#</a
-          >
-        </h2>
-        <p>
-          Millwork is one of the tools on the
-          <a href="https://ember-workbench.dev/">Ember Workbench</a>. For closed lists, such as an
-          order status, use <a href="https://ember-workbench.dev/real-enums/">real-enums</a>. Use
-          Millwork for the other values.
-        </p>
-        <ul>
-          <li><a href="guide/">Guide</a>: codecs, shapes, both WarpDrive doors, validation.</li>
-          <li><a href="codegen/">Codegen</a>: every layer from one API contract.</li>
-          <li><a href="api/">API reference</a>, generated from the code.</li>
-          <li><a href="https://github.com/ember-workbench/millwork">Source on GitHub</a>.</li>
-          <li>
-            <a href="https://www.npmjs.com/org/millwork-ts">Packages on npm</a>, under
-            <code>@millwork-ts</code>.
-          </li>
-          <li><a href="llms.txt">llms.txt</a>, the rules for AI coding agents.</li>
-        </ul>
-      </section>
-    </main>
+            </div>
+          </div>
+          <div class="after">
+            <p>
+              The guide section <a href="guide/#copy">Copy the source</a> has the options and the
+              update steps.
+            </p>
+            <p>
+              Then read the <a href="guide/">guide</a>, or browse the
+              <a href="api/">API reference</a>.
+            </p>
+          </div>
+        </section>
+        <section id="more" class="px scn">
+          <h2>
+            Other Workbench tools<a
+              class="section-link"
+              href="#more"
+              aria-label="Link to “Other Workbench tools”"
+              >#</a
+            >
+          </h2>
+          <p class="sub">
+            Millwork is one of the tools on the
+            <a href="https://ember-workbench.dev/">Ember Workbench</a>. For closed lists, such as an
+            order status, use <a href="https://ember-workbench.dev/real-enums/">real-enums</a>. Use
+            Millwork for the other values.
+          </p>
+          <div class="win">
+            <ul class="pn p4 rel">
+              <li>
+                <a href="https://ember-workbench.dev/real-enums/"
+                  ><img
+                    src="https://ember-workbench.dev/images/logos/real-enums.svg"
+                    alt=""
+                    width="40"
+                    height="40"
+                  />
+                  <div>
+                    <h3>Real Enums</h3>
+                    <p>API strings as enums with behaviour</p>
+                  </div></a
+                >
+              </li>
+              <li>
+                <a href="https://ember-workbench.dev/formwright/"
+                  ><img
+                    src="https://ember-workbench.dev/images/logos/ember-formwright.svg"
+                    alt=""
+                    width="40"
+                    height="40"
+                  />
+                  <div>
+                    <h3>Formwright</h3>
+                    <p>Accessible forms, with any validator</p>
+                  </div></a
+                >
+              </li>
+              <li>
+                <a href="https://ember-workbench.dev/biscuit/"
+                  ><img
+                    src="https://ember-workbench.dev/images/logos/biscuit.svg"
+                    alt=""
+                    width="40"
+                    height="40"
+                  />
+                  <div>
+                    <h3>Biscuit</h3>
+                    <p>Connectors for agents and apps</p>
+                  </div></a
+                >
+              </li>
+              <li>
+                <a href="https://ember-workbench.dev/lumberyard/"
+                  ><img
+                    src="https://ember-workbench.dev/images/logos/lumberyard.svg"
+                    alt=""
+                    width="40"
+                    height="40"
+                  />
+                  <div>
+                    <h3>Lumberyard</h3>
+                    <p>A live knowledge base for your team</p>
+                  </div></a
+                >
+              </li>
+            </ul>
+          </div>
+          <ul class="ls">
+            <li><a href="guide/">Guide</a>: codecs, shapes, both WarpDrive doors, validation.</li>
+            <li><a href="codegen/">Codegen</a>: every layer from one API contract.</li>
+            <li><a href="api/">API reference</a>, generated from the code.</li>
+            <li><a href="https://github.com/ember-workbench/millwork">Source on GitHub</a>.</li>
+            <li>
+              <a href="https://www.npmjs.com/org/millwork-ts">Packages on npm</a>, under
+              <code>@millwork-ts</code>.
+            </li>
+            <li><a href="llms.txt">llms.txt</a>, the rules for AI coding agents.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
 
     <!-- workbench-footer: written by scripts/workbench-footer/footer.mjs; do not edit -->
     <!-- prettier-ignore -->
     <footer class="wb-footer">
 <div class="wb-inner">
 <div class="wb-row">
-<p class="wb-brand"><a class="wb-name" href="./"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="24" height="24">Millwork</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<a class="wb-name" href="./"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="30" height="30">Millwork</a>
 <ul class="wb-links">
 <li><a href="guide/">Guide</a></li>
 <li><a href="api/">API</a></li>
@@ -805,9 +926,8 @@ npx @millwork-ts/cli add luxon --overwrite</code></pre>
 <li><a href="llms.txt">llms.txt</a></li>
 <li><a href="https://github.com/ember-workbench/millwork/blob/main/CONTRIBUTING.md">Contributing</a></li>
 </ul>
+<a class="wb-search" data-workbench-search="footer" href="https://ember-workbench.dev/?q=" aria-label="Search all the tools"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
 </div>
-<div class="wb-family">
-<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a>
 <div class="wb-kinds">
 <div class="wb-kind"><span>Libraries</span>
 <ul class="wb-tools" data-kind="library">
@@ -815,16 +935,20 @@ npx @millwork-ts/cli add luxon --overwrite</code></pre>
 <li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
 <li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
 <li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
-<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/ledger/"><img src="https://ember-workbench.dev/images/logos/ledger.svg" alt="" width="16" height="16">Ledger</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
 <li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
 <li><a href="https://ember-workbench.dev/millwork/" aria-current="page"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
 <li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
 <li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
 <li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
 <li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
 <li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
 </ul>
 </div>
 <div class="wb-kind"><span>Apps</span>
@@ -837,18 +961,30 @@ npx @millwork-ts/cli add luxon --overwrite</code></pre>
 <div class="wb-kind"><span>Tooling</span>
 <ul class="wb-tools" data-kind="tooling">
 <li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/railyard/"><img src="https://ember-workbench.dev/images/logos/railyard.svg" alt="" width="16" height="16">Railyard</a></li>
 <li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
 </ul>
 </div>
 </div>
+<div class="wb-end">
+<p class="wb-brand">MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></p>
+<p class="wb-family"><a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a></p>
+<ul class="wb-links">
+<li><a href="https://ember-workbench.dev/status/">Status</a></li>
+<li><a href="https://ember-workbench.dev/knowledge-base/">Knowledge base</a></li>
+</ul>
 </div>
 </div>
 </footer>
     <!-- /workbench-footer -->
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-json.min.js"></script>
+    <script src="vendor/prism/prism-core.min.js"></script>
+    <script src="vendor/prism/prism-markup.min.js"></script>
+    <script src="vendor/prism/prism-clike.min.js"></script>
+    <script src="vendor/prism/prism-javascript.min.js"></script>
+    <script src="vendor/prism/prism-typescript.min.js"></script>
+    <script src="vendor/prism/prism-bash.min.js"></script>
+    <script src="vendor/prism/prism-json.min.js"></script>
   </body>
 </html>

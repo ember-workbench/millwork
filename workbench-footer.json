@@ -1,5 +1,6 @@
 {
   "slug": "millwork",
+  "header": true,
   "links": [
     ["Guide", "guide/"],
     ["API", "api/"],

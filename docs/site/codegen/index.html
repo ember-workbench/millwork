@@ -30,93 +30,108 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css"
-    />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"
-    />
+    <meta name="theme-color" content="#1b1c1e" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Mona+Sans:wght@400..700&display=swap"
     />
     <link rel="stylesheet" href="../site.css" />
+    <link rel="stylesheet" href="../guide.css" />
+    <link rel="stylesheet" href="../workbench-guide.css" />
     <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
     <link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt" />
     <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
     <link rel="stylesheet" href="../workbench-footer.css" />
     <link rel="stylesheet" href="../vendor/scribe-palette/palette.css" />
     <script type="module" src="../vendor/scribe-palette/palette.js"></script>
+    <script src="../site.js" defer></script>
   </head>
   <body>
-    <nav class="site-nav">
-      <div class="container">
-        <ul>
-          <li class="brand">
-            <a href="../" class="brand-link"
-              ><img src="../logo.svg" alt="" width="28" height="28" /><strong>Millwork</strong></a
-            >
-          </li>
-        </ul>
-        <ul>
-          <li><a href="../guide/">Guide</a></li>
-          <li><a href="./" aria-current="page">Codegen</a></li>
-          <li><a href="../api/">API</a></li>
-          <li class="wide-only"><a href="../#packages">Packages</a></li>
-          <li class="wide-only">
-            <a href="https://github.com/ember-workbench/millwork">GitHub</a>
-          </li>
-          <li>
-            <div
-              data-scribe-palette
-              data-index="../search-index.json"
-              data-label="Search the guide"
-            ></div>
-          </li>
-        </ul>
-      </div>
-    </nav>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <!-- workbench-header: written by scripts/workbench-footer/footer.mjs; do not edit -->
+    <!-- prettier-ignore -->
+    <header class="wb-header">
+<div class="wb-bar">
+<a class="wb-home" href="https://ember-workbench.dev/" aria-label="Ember Workbench"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="26" height="26"><span>Ember Workbench</span></a>
+<a class="wb-tool" href="../"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="26" height="26">Millwork</a>
+<nav class="wb-nav" aria-label="Site">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="../guide/">Guide</a></li>
+<li><a href="https://github.com/ember-workbench/millwork">GitHub</a></li>
+</ul>
+</nav>
+<a class="wb-search" data-workbench-search="header" href="https://ember-workbench.dev/?q=" aria-label="Search this site and the Workbench"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
+<details class="wb-menu">
+<summary>Menu</summary>
+<nav aria-label="Site menu">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="../guide/">Guide</a></li>
+<li><a href="https://github.com/ember-workbench/millwork">GitHub</a></li>
+</ul>
+</nav>
+</details>
+</div>
+</header>
+    <!-- /workbench-header -->
 
-    <main class="container guide">
-      <aside class="guide-toc" aria-label="Codegen contents">
-        <nav>
-          <p class="eyebrow">Getting started</p>
+    <!-- The Scribe palette of this site. On ember-workbench.dev the palette of the Workbench takes its place. -->
+    <div
+      data-scribe-palette
+      data-index="../search-index.json"
+      data-label="Search the guide"
+      hidden
+    ></div>
+
+    <main id="main" class="guide-layout guide-prose">
+      <details class="guide-sidebar" open>
+        <summary>Contents</summary>
+        <nav aria-label="Codegen contents">
           <ul>
-            <li><a href="#start">Generate from a contract</a></li>
-            <li><a href="#output">What it writes</a></li>
-          </ul>
-          <p class="eyebrow">Contracts</p>
-          <ul>
-            <li><a href="#openapi">OpenAPI</a></li>
-            <li><a href="#jsonapi">JSON:API</a></li>
-            <li><a href="#graphql">GraphQL</a></li>
-            <li><a href="#json-schema">JSON Schema</a></li>
-            <li><a href="#classify">How types are classified</a></li>
-            <li><a href="#codec-map">Codec map</a></li>
-          </ul>
-          <p class="eyebrow">The output</p>
-          <ul>
-            <li><a href="#warp-drive">WarpDrive</a></li>
-            <li><a href="#millwork">Shapes and values</a></li>
-            <li><a href="#real-enums">Real Enums</a></li>
-            <li><a href="#formwright">Formwright validators</a></li>
-            <li><a href="#harnessed">Harnessed mocks</a></li>
-          </ul>
-          <p class="eyebrow">Going further</p>
-          <ul>
-            <li><a href="#extend">Custom behaviour</a></li>
-            <li><a href="#ci">In CI</a></li>
-            <li><a href="#limits">Known limits</a></li>
+            <li>
+              Getting started
+              <ul>
+                <li><a href="#start">Generate from a contract</a></li>
+                <li><a href="#output">What it writes</a></li>
+              </ul>
+            </li>
+            <li>
+              Contracts
+              <ul>
+                <li><a href="#openapi">OpenAPI</a></li>
+                <li><a href="#jsonapi">JSON:API</a></li>
+                <li><a href="#graphql">GraphQL</a></li>
+                <li><a href="#json-schema">JSON Schema</a></li>
+                <li><a href="#classify">How types are classified</a></li>
+                <li><a href="#codec-map">Codec map</a></li>
+              </ul>
+            </li>
+            <li>
+              The output
+              <ul>
+                <li><a href="#warp-drive">WarpDrive</a></li>
+                <li><a href="#millwork">Shapes and values</a></li>
+                <li><a href="#real-enums">Real Enums</a></li>
+                <li><a href="#formwright">Formwright validators</a></li>
+                <li><a href="#harnessed">Harnessed mocks</a></li>
+              </ul>
+            </li>
+            <li>
+              Going further
+              <ul>
+                <li><a href="#extend">Custom behaviour</a></li>
+                <li><a href="#ci">In CI</a></li>
+                <li><a href="#limits">Known limits</a></li>
+              </ul>
+            </li>
           </ul>
         </nav>
-      </aside>
+      </details>
 
       <section id="start">
-        <p class="eyebrow">Getting started</p>
         <h2>Generate from a contract</h2>
         <p>
           One API contract gives the typed parts of the Ember Workbench. Codegen writes the
@@ -163,13 +178,12 @@ const Store = useRecommendedStore({
       </section>
 
       <section id="output">
-        <p class="eyebrow">Getting started</p>
         <h2>What it writes</h2>
         <p>
           Each file starts with a "do not edit" line. Run the CLI again when the contract changes.
         </p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">File</th>
@@ -224,7 +238,6 @@ const Store = useRecommendedStore({
       </section>
 
       <section id="openapi">
-        <p class="eyebrow">Contracts</p>
         <h2>OpenAPI</h2>
         <p>
           The reader takes OpenAPI 3.0 and 3.1, in YAML or JSON. It reads each schema under
@@ -256,7 +269,6 @@ const Store = useRecommendedStore({
       </section>
 
       <section id="jsonapi">
-        <p class="eyebrow">Contracts</p>
         <h2>JSON:API</h2>
         <p>
           JSON:API has no schema language of its own. Describe the API with an OpenAPI document
@@ -283,7 +295,6 @@ const Store = useRecommendedStore({
       </section>
 
       <section id="graphql">
-        <p class="eyebrow">Contracts</p>
         <h2>GraphQL</h2>
         <p>
           The reader takes SDL (<code>.graphql</code>) or an introspection result
@@ -322,7 +333,6 @@ content.data.state // OrderState.Shipped</code></pre>
       </section>
 
       <section id="json-schema">
-        <p class="eyebrow">Contracts</p>
         <h2>JSON Schema</h2>
         <p>
           The reader takes a JSON Schema file in the 2020-12 or the draft-07 dialect. A
@@ -398,7 +408,6 @@ content.data.state // OrderState.Shipped</code></pre>
       </section>
 
       <section id="classify">
-        <p class="eyebrow">Contracts</p>
         <h2>How types are classified</h2>
         <p>
           A contract does not say if an object is an entity, a shape or a value. Codegen decides
@@ -430,10 +439,9 @@ content.data.state // OrderState.Shipped</code></pre>
       </section>
 
       <section id="codec-map">
-        <p class="eyebrow">Contracts</p>
         <h2>Codec map</h2>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Contract</th>
@@ -488,7 +496,6 @@ content.data.state // OrderState.Shipped</code></pre>
       </section>
 
       <section id="warp-drive">
-        <p class="eyebrow">The output</p>
         <h2>WarpDrive</h2>
         <p>
           Each entity gets a resource schema and a record type. The default door is SchemaRecord.
@@ -519,7 +526,6 @@ content.data.customer.name</code></pre>
       </section>
 
       <section id="millwork">
-        <p class="eyebrow">The output</p>
         <h2>Shapes and values</h2>
         <p>Each object that is not an entity becomes a class in the class form, with its rules.</p>
         <pre><code class="language-ts">export class Address extends Shape {
@@ -534,7 +540,6 @@ content.data.customer.name</code></pre>
       </section>
 
       <section id="real-enums">
-        <p class="eyebrow">The output</p>
         <h2>Real Enums</h2>
         <pre><code class="language-ts">export class OrderState extends Enum {
   static Pending = OrderState.of('pending')
@@ -553,7 +558,6 @@ content.data.customer.name</code></pre>
       </section>
 
       <section id="formwright">
-        <p class="eyebrow">The output</p>
         <h2>Formwright validators</h2>
         <p>
           <code>validators</code> has a Standard Schema for each type. Each one checks raw JSON, a
@@ -574,7 +578,6 @@ content.data.customer.name</code></pre>
       </section>
 
       <section id="harnessed">
-        <p class="eyebrow">The output</p>
         <h2>Harnessed mocks</h2>
         <p>
           <code>mocks.ts</code> calls <code>@harnessed-ts/mock</code>. It adds no mock logic of its
@@ -608,7 +611,6 @@ await api.use(...harnesses)</code></pre>
       </section>
 
       <section id="extend">
-        <p class="eyebrow">Going further</p>
         <h2>Custom behaviour</h2>
         <p>
           Do not edit the generated files. To add behaviour to a shape or value, write the class in
@@ -619,7 +621,6 @@ await api.use(...harnesses)</code></pre>
       </section>
 
       <section id="ci">
-        <p class="eyebrow">Going further</p>
         <h2>In CI</h2>
         <pre><code class="language-bash">npx millwork-codegen --check   # fails when a file differs from the contract
 npx millwork-codegen --watch   # writes the files again when the contract changes</code></pre>
@@ -630,7 +631,6 @@ npx millwork-codegen --watch   # writes the files again when the contract change
       </section>
 
       <section id="limits">
-        <p class="eyebrow">Going further</p>
         <h2>Known limits</h2>
         <ul>
           <li>Codegen does not support Swagger 2.0, AsyncAPI, Protobuf or gRPC.</li>
@@ -656,7 +656,7 @@ npx millwork-codegen --watch   # writes the files again when the contract change
     <footer class="wb-footer">
 <div class="wb-inner">
 <div class="wb-row">
-<p class="wb-brand"><a class="wb-name" href="../"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="24" height="24">Millwork</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<a class="wb-name" href="../"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="30" height="30">Millwork</a>
 <ul class="wb-links">
 <li><a href="../">Home</a></li>
 <li><a href="../guide/">Guide</a></li>
@@ -665,9 +665,8 @@ npx millwork-codegen --watch   # writes the files again when the contract change
 <li><a href="../llms.txt">llms.txt</a></li>
 <li><a href="https://github.com/ember-workbench/millwork/blob/main/CONTRIBUTING.md">Contributing</a></li>
 </ul>
+<a class="wb-search" data-workbench-search="footer" href="https://ember-workbench.dev/?q=" aria-label="Search all the tools"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
 </div>
-<div class="wb-family">
-<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a>
 <div class="wb-kinds">
 <div class="wb-kind"><span>Libraries</span>
 <ul class="wb-tools" data-kind="library">
@@ -675,16 +674,20 @@ npx millwork-codegen --watch   # writes the files again when the contract change
 <li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
 <li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
 <li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
-<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/ledger/"><img src="https://ember-workbench.dev/images/logos/ledger.svg" alt="" width="16" height="16">Ledger</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
 <li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
 <li><a href="https://ember-workbench.dev/millwork/" aria-current="page"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
 <li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
 <li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
 <li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
 <li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
 <li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
 </ul>
 </div>
 <div class="wb-kind"><span>Apps</span>
@@ -697,20 +700,32 @@ npx millwork-codegen --watch   # writes the files again when the contract change
 <div class="wb-kind"><span>Tooling</span>
 <ul class="wb-tools" data-kind="tooling">
 <li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/railyard/"><img src="https://ember-workbench.dev/images/logos/railyard.svg" alt="" width="16" height="16">Railyard</a></li>
 <li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
 </ul>
 </div>
 </div>
+<div class="wb-end">
+<p class="wb-brand">MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></p>
+<p class="wb-family"><a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a></p>
+<ul class="wb-links">
+<li><a href="https://ember-workbench.dev/status/">Status</a></li>
+<li><a href="https://ember-workbench.dev/knowledge-base/">Knowledge base</a></li>
+</ul>
 </div>
 </div>
 </footer>
     <!-- /workbench-footer -->
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-json.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup-templating.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-handlebars.min.js"></script>
+    <script src="../vendor/prism/prism-core.min.js"></script>
+    <script src="../vendor/prism/prism-markup.min.js"></script>
+    <script src="../vendor/prism/prism-clike.min.js"></script>
+    <script src="../vendor/prism/prism-javascript.min.js"></script>
+    <script src="../vendor/prism/prism-typescript.min.js"></script>
+    <script src="../vendor/prism/prism-bash.min.js"></script>
+    <script src="../vendor/prism/prism-json.min.js"></script>
+    <script src="../vendor/prism/prism-markup-templating.min.js"></script>
+    <script src="../vendor/prism/prism-handlebars.min.js"></script>
   </body>
 </html>

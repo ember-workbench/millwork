@@ -20,17 +20,22 @@ runs the unit tests again with the lowest supported WarpDrive (5.8.0).
 ## The website
 
 [ember-workbench.dev/millwork](https://ember-workbench.dev/millwork/) comes from `docs/site/`. The pages are
-hand-written HTML on Pico.css, with one shared `site.css`. The only build step is the search
+hand-written HTML in the shared look of the Ember Workbench. The only build step is the search
 index (see below).
 
 - `index.html` is the landing page.
-- `guide/index.html` is the guide.
+- `guide/index.html` is the guide, and `codegen/index.html` is the codegen guide.
+- `workbench-landing.css` is the look of the landing page, and `workbench-guide.css` is the look of
+  the guides. `site.css` and `guide.css` have only the rules that this site adds.
+- `vendor/prism/` is a copy of Prism 1.29.0 (`components/*.min.js`). It colours the code samples, and
+  `site.css` has its colours.
 - `llms.txt` has the rules for AI coding agents.
-- The footer of each page is the Ember Workbench footer. Do not edit it by hand. Change
-  `workbench-footer.json`, then run `node scripts/workbench-footer/footer.mjs`. `pnpm test` fails
-  when a footer is not current.
-- The search in the header is the Scribe command palette. The bundle is a copy in
-  `vendor/scribe-palette/`. `pages.yml` runs `node scripts/scribe-palette/index.mjs`, which
+- The header, the footer and each `workbench-*.css` file come from the Ember Workbench kit in
+  `scripts/workbench-footer/`. Do not edit them by hand. Change `workbench-footer.json`, then run
+  `node scripts/workbench-footer/footer.mjs`. After an update of the kit, also copy its `guide.css`
+  to `docs/site/workbench-guide.css`. `pnpm test` fails when a file is not current.
+- The search opens the palette of the Workbench on ember-workbench.dev. In other places `site.js`
+  opens the Scribe command palette of this site. The bundle is a copy in `vendor/scribe-palette/`. `pages.yml` runs `node scripts/scribe-palette/index.mjs`, which
   writes `search-index.json`. `scripts/scribe-palette/README.md` tells how to update the bundle.
 
 `.github/workflows/pages.yml` deploys the site on each push to `main` that changes `docs/site/`
@@ -56,12 +61,13 @@ also changes the site**:
   its header comment. `scripts/api-docs.test.mjs` checks the meta tags and the image size
   (1200x630).
 
-The colors are the `--millwork` token of the Ember Workbench site: `#4d7c0f` in light mode and
-`#a3e635` in dark mode. `logo.svg` and `favicon.svg` are the Workbench logo.
+The site is dark. The colours of the tool are `--a` (`#76a518`) and `--at` (`#b4ce80`) on the landing
+page, and `--wb-tool` (`#b4ce80`) in the guide. `logo.svg` and `favicon.svg` are the Workbench logo.
 
 The **API reference** at `/millwork/api/` is the generated part. TypeDoc makes it from the
 TSDoc of the packages (`pnpm docs:api`, after `pnpm build`) into `docs/api/`.
-`docs/api.css` and `scripts/typedoc-site.mjs` give it the look of the site.
+`docs/api.css` and `scripts/typedoc-site.mjs` give it the look of the site, and the shared header,
+footer and search on each page.
 `scripts/llms-full.mjs` writes `docs/api/llms-full.txt`. Pages deploys the reference from the
 sources of the latest release tag. Before the first tag, it uses the current commit.
 

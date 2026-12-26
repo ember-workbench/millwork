@@ -21,6 +21,8 @@ on:
       - 'typedoc.json'
       - 'packages/*/typedoc.json'
       - 'scripts/typedoc-site.mjs'
+      - 'scripts/workbench-footer/**'
+      - 'workbench-footer.json'
       - 'scripts/llms-full.mjs'
       - 'scripts/scribe-palette/**'
       - '.github/workflows/pages.yml'

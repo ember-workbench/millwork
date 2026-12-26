@@ -6,9 +6,11 @@ coverage/
 examples/*/package-lock.json
 # The declarations that `ember-tsc --build` writes for the example harnesses.
 examples/*/tmp/
-# The Workbench footer kit and its written copies (workbench-footer.json). Do not format them.
+# The Workbench header and footer kit and its written copies (workbench-footer.json). Do not format them.
 scripts/workbench-footer/
 docs/site/workbench-footer.css
+docs/site/workbench-landing.css
+docs/site/workbench-guide.css
 # The skillsaw pages and the files that the skillsaw CLI writes. The CLI checks the bytes.
 docs/adr/
 docs/prd/
