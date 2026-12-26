@@ -1,0 +1,50 @@
+// The search and the copy button of the site. The look of the page needs no script.
+
+// The search controls of the shared header and footer, and the "/" key, open the Scribe palette of
+// this site. On ember-workbench.dev the palette of the Workbench takes its place: it searches this
+// site and the other tools.
+const shared = () => document.querySelector('script[src*="command-palette/boot.js"]')
+
+/** Opens the palette of this site. False when its script did not load. */
+function openPalette() {
+  const button = document
+    .querySelector('[data-scribe-palette]')
+    ?.shadowRoot?.querySelector('button')
+  if (!button) return false
+  // The page is dark in each scheme of the system, so the palette is dark too.
+  document
+    .querySelector('[data-scribe-palette-dialog]')
+    ?.shadowRoot?.querySelector('.scribe-standalone')
+    ?.classList.add('dark')
+  button.click()
+  return true
+}
+
+document.addEventListener('click', event => {
+  const control = event.target.closest('[data-workbench-search]')
+  if (!control || shared() || event.metaKey || event.ctrlKey || event.shiftKey) return
+  if (openPalette()) event.preventDefault()
+})
+
+document.addEventListener('keydown', event => {
+  if (event.key !== '/' || shared() || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.composedPath()[0].matches?.('input, textarea, select, [contenteditable]')) return
+  if (openPalette()) event.preventDefault()
+})
+
+for (const button of document.querySelectorAll('[data-copy]'))
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent)
+    button.textContent = 'Copied'
+    setTimeout(() => (button.textContent = 'Copy'), 2000)
+  })
+
+// The contents of the guide start closed on a phone, so the page starts with its text. On a wide
+// screen they are always open.
+const contents = document.querySelector('.guide-sidebar')
+if (contents) {
+  const phone = matchMedia('(max-width: 860px)')
+  const fit = () => (contents.open = !phone.matches)
+  fit()
+  phone.addEventListener('change', fit)
+}

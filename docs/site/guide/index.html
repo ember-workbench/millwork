@@ -30,102 +30,121 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css"
-    />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"
-    />
+    <meta name="theme-color" content="#1b1c1e" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Mona+Sans:wght@400..700&display=swap"
     />
     <link rel="stylesheet" href="../site.css" />
+    <link rel="stylesheet" href="../guide.css" />
+    <link rel="stylesheet" href="../workbench-guide.css" />
     <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
     <link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt" />
     <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
     <link rel="stylesheet" href="../workbench-footer.css" />
     <link rel="stylesheet" href="../vendor/scribe-palette/palette.css" />
     <script type="module" src="../vendor/scribe-palette/palette.js"></script>
+    <script src="../site.js" defer></script>
   </head>
   <body>
-    <nav class="site-nav">
-      <div class="container">
-        <ul>
-          <li class="brand">
-            <a href="../" class="brand-link"
-              ><img src="../logo.svg" alt="" width="28" height="28" /><strong>Millwork</strong></a
-            >
-          </li>
-        </ul>
-        <ul>
-          <li><a href="./" aria-current="page">Guide</a></li>
-          <li><a href="../codegen/">Codegen</a></li>
-          <li><a href="../api/">API</a></li>
-          <li class="wide-only"><a href="../#packages">Packages</a></li>
-          <li class="wide-only">
-            <a href="https://github.com/ember-workbench/millwork">GitHub</a>
-          </li>
-          <li>
-            <div
-              data-scribe-palette
-              data-index="../search-index.json"
-              data-label="Search the guide"
-            ></div>
-          </li>
-        </ul>
-      </div>
-    </nav>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <!-- workbench-header: written by scripts/workbench-footer/footer.mjs; do not edit -->
+    <!-- prettier-ignore -->
+    <header class="wb-header">
+<div class="wb-bar">
+<a class="wb-home" href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="26" height="26"><span>Ember Workbench</span></a>
+<a class="wb-tool" href="../"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="26" height="26">Millwork</a>
+<nav class="wb-nav" aria-label="Site">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="../guide/" aria-current="page">Guide</a></li>
+<li><a href="https://github.com/ember-workbench/millwork">GitHub</a></li>
+</ul>
+</nav>
+<a class="wb-search" data-workbench-search="header" href="https://ember-workbench.dev/?q=" aria-label="Search this site and the Workbench"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
+<details class="wb-menu">
+<summary>Menu</summary>
+<nav aria-label="Site menu">
+<ul>
+<li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
+<li><a href="../guide/" aria-current="page">Guide</a></li>
+<li><a href="https://github.com/ember-workbench/millwork">GitHub</a></li>
+</ul>
+</nav>
+</details>
+</div>
+</header>
+    <!-- /workbench-header -->
 
-    <main class="container guide">
-      <aside class="guide-toc" aria-label="Guide contents">
-        <nav>
-          <p class="eyebrow">Getting started</p>
+    <!-- The Scribe palette of this site. On ember-workbench.dev the palette of the Workbench takes its place. -->
+    <div
+      data-scribe-palette
+      data-index="../search-index.json"
+      data-label="Search the guide"
+      hidden
+    ></div>
+
+    <main id="main" class="guide-layout guide-prose">
+      <details class="guide-sidebar" open>
+        <summary>Contents</summary>
+        <nav aria-label="Guide contents">
           <ul>
-            <li><a href="#install">Install</a></li>
-            <li><a href="#copy">Copy the source</a></li>
-            <li><a href="#terms">Shapes and values</a></li>
-          </ul>
-          <p class="eyebrow">Codecs</p>
-          <ul>
-            <li><a href="#codecs">The codec contract</a></li>
-            <li><a href="#core-codecs">Core codecs</a></li>
-            <li><a href="#dates">Dates and times</a></li>
-            <li><a href="#money">Money and decimals</a></li>
-            <li><a href="#more-codecs">Contact, geo and more</a></li>
-          </ul>
-          <p class="eyebrow">Shapes and values</p>
-          <ul>
-            <li><a href="#shapes">Declare a shape</a></li>
-            <li><a href="#tracked">Change tracking</a></li>
-            <li><a href="#values">Value classes</a></li>
-          </ul>
-          <p class="eyebrow">WarpDrive</p>
-          <ul>
-            <li><a href="#schema-record">SchemaRecord</a></li>
-            <li><a href="#legacy">Legacy Model</a></li>
-            <li><a href="#limits">Known limits</a></li>
-          </ul>
-          <p class="eyebrow">Going further</p>
-          <ul>
-            <li><a href="#validation">Validation</a></li>
-            <li><a href="#own-codec">Write a codec</a></li>
-            <li><a href="#agents">For AI agents</a></li>
-            <li><a href="../codegen/">Generate from a contract</a></li>
-          </ul>
-          <p class="eyebrow">Reference</p>
-          <ul>
-            <li><a href="../api/">API</a></li>
+            <li>
+              Getting started
+              <ul>
+                <li><a href="#install">Install</a></li>
+                <li><a href="#copy">Copy the source</a></li>
+                <li><a href="#terms">Shapes and values</a></li>
+              </ul>
+            </li>
+            <li>
+              Codecs
+              <ul>
+                <li><a href="#codecs">The codec contract</a></li>
+                <li><a href="#core-codecs">Core codecs</a></li>
+                <li><a href="#dates">Dates and times</a></li>
+                <li><a href="#money">Money and decimals</a></li>
+                <li><a href="#more-codecs">Contact, geo and more</a></li>
+              </ul>
+            </li>
+            <li>
+              Shapes and values
+              <ul>
+                <li><a href="#shapes">Declare a shape</a></li>
+                <li><a href="#tracked">Change tracking</a></li>
+                <li><a href="#values">Value classes</a></li>
+              </ul>
+            </li>
+            <li>
+              WarpDrive
+              <ul>
+                <li><a href="#schema-record">SchemaRecord</a></li>
+                <li><a href="#legacy">Legacy Model</a></li>
+                <li><a href="#limits">Known limits</a></li>
+              </ul>
+            </li>
+            <li>
+              Going further
+              <ul>
+                <li><a href="#validation">Validation</a></li>
+                <li><a href="#own-codec">Write a codec</a></li>
+                <li><a href="#agents">For AI agents</a></li>
+                <li><a href="../codegen/">Generate from a contract</a></li>
+              </ul>
+            </li>
+            <li>
+              Reference
+              <ul>
+                <li><a href="../api/">API</a></li>
+              </ul>
+            </li>
           </ul>
         </nav>
-      </aside>
+      </details>
 
       <section id="install">
-        <p class="eyebrow">Getting started</p>
         <h2>Install</h2>
         <p>
           Core holds the codec contract, shapes, values and every codec that needs no peer library.
@@ -142,7 +161,6 @@ pnpm add @millwork-ts/temporal temporal-polyfill</code></pre>
       </section>
 
       <section id="copy">
-        <p class="eyebrow">Getting started</p>
         <h2>Copy the source</h2>
         <p>
           Most apps install the codec packages from npm, and get each fix with an update. To change
@@ -161,7 +179,7 @@ pnpm add @millwork-ts/temporal temporal-polyfill</code></pre>
           names. <code>--all</code> copies all of them.
         </p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -277,7 +295,7 @@ npx @millwork-ts/cli@latest add luxon --diff index.ts
 # use the new version
 npx @millwork-ts/cli@latest add luxon --overwrite</code></pre>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Option</th>
@@ -323,7 +341,6 @@ npx @millwork-ts/cli@latest add luxon --overwrite</code></pre>
       </section>
 
       <section id="terms">
-        <p class="eyebrow">Getting started</p>
         <h2>Shapes and values</h2>
         <p>
           A record is an entity: it has an id, and the store tracks it. The parts inside a record
@@ -352,7 +369,6 @@ npx @millwork-ts/cli@latest add luxon --overwrite</code></pre>
       </section>
 
       <section id="codecs">
-        <p class="eyebrow">Codecs</p>
         <h2>The codec contract</h2>
         <p>
           A codec is a frozen object with a name and four functions. Every codec in Millwork comes
@@ -360,7 +376,7 @@ npx @millwork-ts/cli@latest add luxon --overwrite</code></pre>
           freezing.
         </p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Member</th>
@@ -425,14 +441,13 @@ onInvalid(undefined) // back to the default warning</code></pre>
       </section>
 
       <section id="core-codecs">
-        <p class="eyebrow">Codecs</p>
         <h2>Core codecs</h2>
         <p>
           These need no peer library. Each one is a named export of <code>@millwork-ts/core</code>,
           and the store knows each one by its name.
         </p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -592,7 +607,6 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
       </section>
 
       <section id="dates">
-        <p class="eyebrow">Codecs</p>
         <h2>Dates and times</h2>
         <p>
           Core has no date type. Pick one date package. Each one gives the same codec names, with
@@ -601,7 +615,7 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
           date packages, use the prefix.
         </p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -689,7 +703,7 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
           </table>
         </div>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Option</th>
@@ -742,7 +756,6 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
       </section>
 
       <section id="money">
-        <p class="eyebrow">Codecs</p>
         <h2>Money and decimals</h2>
         <p>
           The core <code>money</code> codec gives a <code>Money</code>: a <code>bigint</code>
@@ -750,7 +763,7 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
           one.
         </p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col"><code>wire</code></th>
@@ -802,11 +815,10 @@ registerCodecs({ 'big-decimal': decimalCodec(Decimal) })</code></pre>
       </section>
 
       <section id="more-codecs">
-        <p class="eyebrow">Codecs</p>
         <h2>Contact, geo and more</h2>
         <p>Each of these packages wraps one library. The full options are in each README.</p>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Package</th>
@@ -877,7 +889,6 @@ registerCodecs({ 'big-decimal': decimalCodec(Decimal) })</code></pre>
       </section>
 
       <section id="shapes">
-        <p class="eyebrow">Shapes and values</p>
         <h2>Declare a shape</h2>
         <p>
           A shape class extends <code>Shape</code> and has a static <code>type</code>. The
@@ -958,7 +969,6 @@ export class Checkout extends Shape {
       </section>
 
       <section id="tracked">
-        <p class="eyebrow">Shapes and values</p>
         <h2>Change tracking</h2>
         <p>
           Shapes and shape arrays have the <code>Tracked</code> API. A shape keeps no change log. It
@@ -995,7 +1005,7 @@ order.items.changes()
 
 order.items.rollback(['a']) // puts 'a' back at its remote index</code></pre>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col"><code>kind</code></th>
@@ -1025,7 +1035,6 @@ order.items.rollback(['a']) // puts 'a' back at its remote index</code></pre>
       </section>
 
       <section id="values">
-        <p class="eyebrow">Shapes and values</p>
         <h2>Value classes</h2>
         <p>
           A <code>Value</code> class is an immutable value made of fields. A write throws a
@@ -1052,7 +1061,6 @@ full.equals(sale) // false: field by field, with each codec equals</code></pre>
       </section>
 
       <section id="schema-record">
-        <p class="eyebrow">WarpDrive</p>
         <h2>SchemaRecord</h2>
         <p>
           Every Millwork field is a <code>kind: 'field'</code> with a Millwork Transformation. The
@@ -1077,7 +1085,7 @@ export default useLegacyStore({
   transformations: transformations(),
 })</code></pre>
         <div class="table-wrap">
-          <table class="striped">
+          <table>
             <thead>
               <tr>
                 <th scope="col">Helper</th>
@@ -1149,7 +1157,6 @@ draft.billTo.isDirty // true</code></pre>
       </section>
 
       <section id="legacy">
-        <p class="eyebrow">WarpDrive</p>
         <h2>Legacy Model</h2>
         <p>
           The <code>@millwork-ts/warp-drive/legacy</code> entry loads no WarpDrive code at run time.
@@ -1215,7 +1222,6 @@ export const OrderSchema = withDefaults(modelSchema('order', OrderFields))</code
       </section>
 
       <section id="limits">
-        <p class="eyebrow">WarpDrive</p>
         <h2>Known limits</h2>
         <p>
           WarpDrive has some problems with nested data. Millwork works around them. Each decision
@@ -1297,7 +1303,6 @@ export const OrderSchema = withDefaults(modelSchema('order', OrderFields))</code
       </section>
 
       <section id="validation">
-        <p class="eyebrow">Going further</p>
         <h2>Validation</h2>
         <p>
           No validation runs when a record reads a field. When you want a strict check, for a form
@@ -1342,7 +1347,6 @@ shapeSchema(Address)['~standard'].validate({ zip: '123', items: [] })
       </section>
 
       <section id="own-codec">
-        <p class="eyebrow">Going further</p>
         <h2>Write a codec</h2>
         <p>
           Use <code>defineCodec</code>. Write <code>parse</code> and <code>format</code>.
@@ -1381,7 +1385,6 @@ registerCodecs({ temperature })
       </section>
 
       <section id="agents">
-        <p class="eyebrow">Going further</p>
         <h2>For AI agents</h2>
         <p>
           <a href="../llms.txt">llms.txt</a> has the rules for AI coding agents that write Millwork
@@ -1396,7 +1399,7 @@ registerCodecs({ temperature })
     <footer class="wb-footer">
 <div class="wb-inner">
 <div class="wb-row">
-<p class="wb-brand"><a class="wb-name" href="../"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="24" height="24">Millwork</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<a class="wb-name" href="../"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="30" height="30">Millwork</a>
 <ul class="wb-links">
 <li><a href="../">Home</a></li>
 <li><a href="../api/">API</a></li>
@@ -1405,9 +1408,8 @@ registerCodecs({ temperature })
 <li><a href="../llms.txt">llms.txt</a></li>
 <li><a href="https://github.com/ember-workbench/millwork/blob/main/CONTRIBUTING.md">Contributing</a></li>
 </ul>
+<a class="wb-search" data-workbench-search="footer" href="https://ember-workbench.dev/?q=" aria-label="Search all the tools"><svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.5 14.5 20 20"/></svg><span class="wb-search-label">Search</span><span class="wb-search-key" aria-hidden="true"></span></a>
 </div>
-<div class="wb-family">
-<a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a>
 <div class="wb-kinds">
 <div class="wb-kind"><span>Libraries</span>
 <ul class="wb-tools" data-kind="library">
@@ -1415,16 +1417,20 @@ registerCodecs({ temperature })
 <li><a href="https://ember-workbench.dev/formwright/"><img src="https://ember-workbench.dev/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
 <li><a href="https://ember-workbench.dev/lattice/"><img src="https://ember-workbench.dev/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
 <li><a href="https://ember-workbench.dev/switchyard/"><img src="https://ember-workbench.dev/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
-<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/dovetail/"><img src="https://ember-workbench.dev/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://ember-workbench.dev/ledger/"><img src="https://ember-workbench.dev/images/logos/ledger.svg" alt="" width="16" height="16">Ledger</a></li>
+<li><a href="https://ember-workbench.dev/inlay/"><img src="https://ember-workbench.dev/images/logos/inlay.svg" alt="" width="16" height="16">Inlay</a></li>
 <li><a href="https://ember-workbench.dev/real-enums/"><img src="https://ember-workbench.dev/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
 <li><a href="https://ember-workbench.dev/millwork/" aria-current="page"><img src="https://ember-workbench.dev/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://ember-workbench.dev/truss/"><img src="https://ember-workbench.dev/images/logos/truss.svg" alt="" width="16" height="16">Truss</a></li>
 <li><a href="https://ember-workbench.dev/veneer/"><img src="https://ember-workbench.dev/images/logos/veneer.svg" alt="" width="16" height="16">Veneer</a></li>
 <li><a href="https://ember-workbench.dev/marquetry/"><img src="https://ember-workbench.dev/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
 <li><a href="https://ember-workbench.dev/meridian/"><img src="https://ember-workbench.dev/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
 <li><a href="https://ember-workbench.dev/spline/"><img src="https://ember-workbench.dev/images/logos/spline.svg" alt="" width="16" height="16">Spline</a></li>
 <li><a href="https://ember-workbench.dev/scribe/"><img src="https://ember-workbench.dev/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
 <li><a href="https://ember-workbench.dev/harnessed/"><img src="https://ember-workbench.dev/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://ember-workbench.dev/foreman/"><img src="https://ember-workbench.dev/images/logos/foreman.svg" alt="" width="16" height="16">Foreman</a></li>
+<li><a href="https://ember-workbench.dev/biscuit/"><img src="https://ember-workbench.dev/images/logos/biscuit.svg" alt="" width="16" height="16">Biscuit</a></li>
 </ul>
 </div>
 <div class="wb-kind"><span>Apps</span>
@@ -1437,10 +1443,19 @@ registerCodecs({ temperature })
 <div class="wb-kind"><span>Tooling</span>
 <ul class="wb-tools" data-kind="tooling">
 <li><a href="https://ember-workbench.dev/jig/"><img src="https://ember-workbench.dev/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://ember-workbench.dev/till/"><img src="https://ember-workbench.dev/images/logos/till.svg" alt="" width="16" height="16">Till</a></li>
+<li><a href="https://ember-workbench.dev/railyard/"><img src="https://ember-workbench.dev/images/logos/railyard.svg" alt="" width="16" height="16">Railyard</a></li>
 <li><a href="https://ember-workbench.dev/skillsaw/"><img src="https://ember-workbench.dev/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
 </ul>
 </div>
 </div>
+<div class="wb-end">
+<p class="wb-brand">MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://ember-workbench.dev/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></p>
+<p class="wb-family"><a href="https://ember-workbench.dev/"><img src="https://ember-workbench.dev/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a></p>
+<ul class="wb-links">
+<li><a href="https://ember-workbench.dev/status/">Status</a></li>
+<li><a href="https://ember-workbench.dev/knowledge-base/">Knowledge base</a></li>
+</ul>
 </div>
 </div>
 </footer>

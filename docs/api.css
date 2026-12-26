@@ -1,13 +1,13 @@
 /* The API reference (the default TypeDoc theme) with the look of the marketing site: its
-   palette, Inter, the Pico background and text colors, and the sticky nav with the logo.
+   palette, its fonts, its dark background and text colors, and the sticky nav with the logo.
    TypeDoc copies this file to api/assets/custom.css. */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Mona+Sans:wght@400..700&display=swap');
 
 :root {
   --brand-lime: #4d7c0f;
   --brand-amber: #f59e0b;
 
-  /* The Pico light scheme */
+  /* The light scheme, for a reader who selects it */
   --light-color-background: #fff;
   --light-color-background-secondary: #f8fafc;
   --light-color-background-navbar: rgb(255 255 255 / 0.8);
@@ -17,20 +17,20 @@
   --light-color-link: var(--brand-lime);
   --light-color-focus-outline: rgb(77 124 15 / 0.4);
 
-  /* The Pico dark scheme, with the lighter lime of the site */
-  --dark-color-background: #13171f;
-  --dark-color-background-secondary: #181c25;
-  --dark-color-background-navbar: rgb(19 23 31 / 0.8);
-  --dark-color-accent: #2a3140;
-  --dark-color-text: #c2c7d0;
-  --dark-color-text-aside: #7b8495;
-  --dark-color-link: #a3e635;
-  --dark-color-focus-outline: rgb(163 230 53 / 0.4);
+  /* The dark scheme: the colors of the site */
+  --dark-color-background: #1b1c1e;
+  --dark-color-background-secondary: #232427;
+  --dark-color-background-navbar: #1b1c1e;
+  --dark-color-accent: #37383c;
+  --dark-color-text: #ededee;
+  --dark-color-text-aside: #a9acb1;
+  --dark-color-link: #b4ce80;
+  --dark-color-focus-outline: #fff;
 }
 
 body {
   font-family:
-    Inter,
+    'Mona Sans',
     system-ui,
     -apple-system,
     'Segoe UI',
@@ -38,6 +38,11 @@ body {
     'Helvetica Neue',
     Arial,
     sans-serif;
+}
+
+code,
+pre {
+  font-family: 'Geist Mono', ui-monospace, monospace;
 }
 
 .tsd-page-toolbar {
@@ -49,7 +54,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tsd-toolbar-contents .title::before {
