@@ -7,5 +7,11 @@
   },
   "tracker": {
     "pagesUrl": "https://ember-workbench.dev/millwork"
+  },
+  "quality": {
+    "gate": {
+      "min": 95,
+      "margin": 1
+    }
   }
 }
