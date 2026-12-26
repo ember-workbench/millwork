@@ -65,6 +65,27 @@ export interface Relation {
   inverse: string | null
 }
 
+/** The allowed values of a property or of the items of a list, from `enum` and `const`. */
+export interface Allowed {
+  /** Each value that the contract accepts, with its JSON type. `null` can be one of them. */
+  readonly values: readonly unknown[]
+  /** The names that `x-enum-varnames` gives to the values. */
+  readonly names: ReadonlyMap<unknown, string>
+  /** `true` when a `const` gives the value. */
+  readonly constant: boolean
+}
+
+/** What only a form needs to know of a field. The other targets do not read it. */
+export interface FormFacts {
+  /** `true` when the contract accepts `null`, also behind a `$ref` or in an `allOf`. */
+  readonly nullable: boolean
+  readonly allowed?: Allowed
+  /** The allowed values of the items of a list. */
+  readonly allowedItems?: Allowed
+  /** The limits of the length of a list, also behind a `$ref` or in the option of an `anyOf`. */
+  readonly limits: Pick<Rules, 'minItems' | 'maxItems'>
+}
+
 /** One field of an object. */
 export interface Field {
   readonly name: string
@@ -86,6 +107,8 @@ export interface Field {
    * the `formwright-forms` target only.
    */
   readonly schema?: Readonly<Record<string, unknown>>
+  /** Set for the `formwright-forms` target only. */
+  readonly form?: FormFacts
 }
 
 /** What the reader knows before classification. */

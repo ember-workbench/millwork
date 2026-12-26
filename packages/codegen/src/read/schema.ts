@@ -19,6 +19,7 @@ import {
   type UnionType,
 } from '../ir.js'
 import { pascal, singular } from '../names.js'
+import { formFacts } from './form-facts.js'
 import { hasRefLogic, inlineSchema, logicOf } from './inline.js'
 
 /** A JSON Schema object, as the walker sees it. */
@@ -450,7 +451,7 @@ export class SchemaWalker {
     at: Source,
   ): Record<string, string> {
     const members: Record<string, string> = {}
-    for (const option of options) {
+    for (const option of options.filter(option => option['type'] !== 'null')) {
       const target = this.named(option, at)
       if (!target) throw new ContractError('a union member must be a $ref', at)
       const constant = this.constantOf(target.schema, property)
@@ -526,9 +527,16 @@ export class SchemaWalker {
       nullable: isNullable(schema),
       readOnly: schema['readOnly'] === true,
       ...this.factsOf(schema),
-      ...(this.options.keepSchemas && hasRefLogic(schema)
-        ? { schema: inlineSchema(this, schema, source) }
-        : {}),
+      ...(this.options.keepSchemas ? this.formOnly({ schema, source }) : {}),
+    }
+  }
+
+  /** What only the Formwright forms read. */
+  private formOnly(property: Located): Pick<Field, 'schema' | 'form'> {
+    const { schema, source } = property
+    return {
+      ...(hasRefLogic(schema) ? { schema: inlineSchema(this, schema, source) } : {}),
+      form: formFacts(this, property),
     }
   }
 

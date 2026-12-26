@@ -1,0 +1,11 @@
+---
+'@millwork-ts/codegen': patch
+---
+
+The forms of `formwright-forms` accept an empty optional group and each kind of allowed value.
+
+- A person can leave out an optional object, money value or union. An empty group is not in the JSON that `@onSubmit` gets. When one of its fields has a value, its required fields count.
+- An object, a list, a money value and a union can be `null`: by `type`, `nullable`, `oneOf` or `anyOf`, also behind a `$ref`. The form accepts `null` in its model, shows an empty group, and sends `null` or no value.
+- An `enum` or a `const` of numbers, booleans or more than one type, with `null` or with no `type`, gives a choice with the right options, a checkbox or a constant. The JSON keeps the type of each value, and the form refuses a value that is not in the list.
+- A list of values that a control cannot show, and a `null` branch of a schema with logic, now give a warning.
+- A `oneOf` with a `null` option and a discriminator with no `mapping` does not stop the run.

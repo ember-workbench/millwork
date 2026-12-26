@@ -4,46 +4,10 @@ import { describe, expect, test } from 'vitest'
 import { ALL_TARGETS, type Config } from '../src/config.js'
 import { generate, readContract } from '../src/generate.js'
 import type { ObjectType } from '../src/ir.js'
+import { api, forms, object } from './forms-helpers.js'
 import { fixture } from './helpers.js'
 
 const RAW = (text: string) => text
-
-/** The forms module of a contract, and the warnings of the run. */
-async function forms(document: unknown, config: Partial<Config> = {}) {
-  const warnings: string[] = []
-  const files = await generate(
-    { source: { path: 'api.json' }, targets: ['formwright-forms'], ...config },
-    {
-      read: () => (typeof document === 'string' ? document : JSON.stringify(document)),
-      warn: message => warnings.push(message),
-      format: RAW,
-    },
-  )
-  return { text: files.get('forms.gts') ?? '', files, warnings }
-}
-
-/** An OpenAPI contract with one request body. */
-function api(schemas: Record<string, unknown>, body: unknown = { $ref: '#/components/schemas/A' }) {
-  return {
-    openapi: '3.1.0',
-    info: { title: 'T' },
-    paths: {
-      '/a': {
-        post: {
-          operationId: 'createA',
-          requestBody: { content: { 'application/json': { schema: body } } },
-        },
-      },
-    },
-    components: { schemas },
-  }
-}
-
-const object = (properties: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
-  type: 'object',
-  properties,
-  ...more,
-})
 
 const components = (text: string) =>
   [...text.matchAll(/export class (\w+) extends Component/g)].map(match => match[1])
@@ -325,7 +289,7 @@ describe('each kind of property', () => {
   })
 
   test('a money amount that is a number has a number control and a number in the model', async () => {
-    const { text } = await one(money)
+    const { text } = await one(money, required)
     expect(text).toContain('a: { amount?: number | null; currency?: string | null }')
     expect(text).toContain('<f2.Field @for="amount" @control="number" @label="Amount"')
   })

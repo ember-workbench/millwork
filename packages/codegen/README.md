@@ -89,6 +89,50 @@ export default defineConfig({
 - Codegen warns on `if`, `then`, `else`, `patternProperties`, `prefixItems` and `$dynamicRef`,
   and keeps the other rules of the field.
 
+## Formwright forms
+
+The opt-in target `formwright-forms` writes `forms.gts`. Give a form its model and `@onSubmit`:
+
+```gts
+import { OrderForm, orderFormModel } from 'my-app/generated/forms'
+
+const order = orderFormModel()
+
+<template><OrderForm @model={{order}} @onSubmit={{save}} /></template>
+```
+
+The model is the JSON of the request, and `@onSubmit` gets that JSON.
+
+**Groups that can be empty.** An object that the contract can leave out, or that can be `null`, is
+a group of fields that a person can leave empty. The contract can say it with `required`,
+`type: ['object', 'null']`, `nullable: true`, or `null` in a `oneOf` or an `anyOf`. The same is
+true for money and for a union.
+
+- An empty group is not in the JSON that `@onSubmit` gets, or it is `null`. The form sends only
+  what the contract accepts. When the contract accepts both, a group that was `null`, or that the
+  model had and a person cleared, is `null`.
+- When one field of the group has a value, the required fields of the group count.
+- When a person clears each field again, the group is empty again. A choice in such a group is a
+  `select`, because a person cannot clear radio buttons.
+- The start values of a new group, and a checkbox that is off, do not fill the group.
+- The fields of such a group have no required mark.
+- The model can have `null` or no value for the group. The form then makes its object.
+- In a form with such a group, a cleared value is not in the JSON when the contract does not
+  accept `null` or an empty text.
+
+**Allowed values.** `enum` and `const` can have text, numbers and booleans, with or without a
+`type`, and also behind a `$ref`. The JSON has the value of the contract with its type: `1` stays
+the number `1`.
+
+- A list of values is a choice. `x-enum-varnames` gives the labels. `null` in the list gives a
+  `select` that a person can clear. An array of such values is a group of checkboxes.
+- A constant has no field, and the form sends it. `const: true` is a checkbox that must be on,
+  because a form does not say "yes" for a person.
+
+Codegen gives a warning for each property that a form cannot show, and for a schema with logic
+that does not accept the `null` of the contract. Examples are a list of text, and an `enum` with
+an object in it.
+
 ## Names
 
 - A path parameter that is not an identifier gets a safe name: `{order-id}` is `orderId`.
