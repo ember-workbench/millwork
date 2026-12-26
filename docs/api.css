@@ -1,11 +1,18 @@
 /* The API reference (the default TypeDoc theme) with the look of the marketing site: its
-   palette, its fonts, its dark background and text colors, and the sticky nav with the logo.
+   palette, its fonts, its dark background and text colors, and the shared header above the bar of TypeDoc.
    TypeDoc copies this file to api/assets/custom.css. */
 @import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..500&family=Mona+Sans:wght@400..700&display=swap');
 
 :root {
   --brand-lime: #4d7c0f;
   --brand-amber: #f59e0b;
+
+  /* The shared header is 61px high with its line. The bar of TypeDoc sticks below it, and each
+     sticky column and each jump to a symbol uses this height. */
+  --site-header: 61px;
+  --dim-header-height: calc(
+    var(--site-header) + var(--dim-toolbar-border-bottom-width) + var(--dim-toolbar-contents-height)
+  );
 
   /* The light scheme, for a reader who selects it */
   --light-color-background: #fff;
@@ -46,31 +53,21 @@ pre {
 }
 
 .tsd-page-toolbar {
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  top: var(--site-header);
 }
 
+/* TypeDoc puts the name of the project here. The header above has it too, so say what this is. */
 .tsd-toolbar-contents .title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
   font-weight: 600;
 }
 
-.tsd-toolbar-contents .title::before {
-  content: '';
-  width: 28px;
-  height: 28px;
-  background: url('../../logo.svg') center / contain no-repeat;
+.tsd-toolbar-contents .title::after {
+  content: ' API reference';
 }
 
-#tsd-toolbar-links a {
-  color: var(--color-text-aside);
-  font-weight: 500;
-}
-
-#tsd-toolbar-links a:hover {
-  color: var(--color-text);
+/* TypeDoc limits the height of each footer. */
+.wb-footer {
+  max-height: none;
 }
 
 a.tsd-anchor-link,

@@ -26,11 +26,22 @@ document.addEventListener('click', event => {
   if (openPalette()) event.preventDefault()
 })
 
-document.addEventListener('keydown', event => {
-  if (event.key !== '/' || shared() || event.metaKey || event.ctrlKey || event.altKey) return
-  if (event.composedPath()[0].matches?.('input, textarea, select, [contenteditable]')) return
-  if (openPalette()) event.preventDefault()
-})
+// The API reference has these keys for its symbol search, so this listener hears them first. On the
+// other pages the Scribe palette hears Ctrl+K itself.
+window.addEventListener(
+  'keydown',
+  event => {
+    if (shared() || event.altKey || event.shiftKey) return
+    const mod = event.metaKey || event.ctrlKey
+    const typing = event.composedPath()[0].matches?.('input, textarea, select, [contenteditable]')
+    const slash = event.key === '/' && !mod && !typing
+    const modK = event.key === 'k' && mod && document.getElementById('tsd-search')
+    if (!(slash || modK) || !openPalette()) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  },
+  true,
+)
 
 for (const button of document.querySelectorAll('[data-copy]'))
   button.addEventListener('click', async () => {

@@ -27,6 +27,8 @@ index (see below).
 - `guide/index.html` is the guide, and `codegen/index.html` is the codegen guide.
 - `workbench-landing.css` is the look of the landing page, and `workbench-guide.css` is the look of
   the guides. `site.css` and `guide.css` have only the rules that this site adds.
+- `vendor/prism/` is a copy of Prism 1.29.0 (`components/*.min.js`). It colours the code samples, and
+  `site.css` has its colours.
 - `llms.txt` has the rules for AI coding agents.
 - The header, the footer and each `workbench-*.css` file come from the Ember Workbench kit in
   `scripts/workbench-footer/`. Do not edit them by hand. Change `workbench-footer.json`, then run
@@ -64,7 +66,8 @@ page, and `--wb-tool` (`#b4ce80`) in the guide. `logo.svg` and `favicon.svg` are
 
 The **API reference** at `/millwork/api/` is the generated part. TypeDoc makes it from the
 TSDoc of the packages (`pnpm docs:api`, after `pnpm build`) into `docs/api/`.
-`docs/api.css` and `scripts/typedoc-site.mjs` give it the look of the site.
+`docs/api.css` and `scripts/typedoc-site.mjs` give it the look of the site, and the shared header,
+footer and search on each page.
 `scripts/llms-full.mjs` writes `docs/api/llms-full.txt`. Pages deploys the reference from the
 sources of the latest release tag. Before the first tag, it uses the current commit.
 

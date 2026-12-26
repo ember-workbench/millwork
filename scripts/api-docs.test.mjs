@@ -3,7 +3,7 @@
 // search engines and agents read from it: the pages, their meta, the sitemap and
 // llms-full.txt. A TypeDoc warning fails the build, so it fails the API checks.
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -106,6 +106,28 @@ describe('the API reference', () => {
   test('pages use the marketing site styles', () => {
     assert.match(read('docs/api/index.html'), /assets\/custom.css/)
     assert.match(read('docs/api/assets/custom.css'), /--brand-lime/)
+  })
+
+  test('every page has the shared header, footer and search once', () => {
+    const pages = readdirSync(new URL('docs/api/', root), { recursive: true }).filter(file =>
+      file.endsWith('.html'),
+    )
+    assert.ok(pages.length > packages.length)
+    for (const file of pages) {
+      const page = read(`docs/api/${file}`)
+      const up = '../'.repeat(file.split(/[\\/]/).length)
+      for (const part of [
+        '<header class="wb-header"',
+        '<footer class="wb-footer"',
+        'data-workbench-search="header"',
+        'data-workbench-search="footer"',
+        ' data-scribe-palette ',
+        ' id="tsd-search-trigger"',
+        `href="${up}workbench-footer.css"`,
+        `src="${up}site.js"`,
+      ])
+        assert.equal(page.split(part).length - 1, 1, `${file}: ${part}`)
+    }
   })
 
   test('the sitemap lists absolute API URLs', () => {
