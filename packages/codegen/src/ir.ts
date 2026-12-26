@@ -23,6 +23,8 @@ export interface ScalarType {
   readonly kind: 'scalar'
   readonly json: 'string' | 'number' | 'integer' | 'boolean' | 'unknown'
   readonly codec?: CodecRef
+  /** The first value of an `enum` with no text and no `type`. The mocks use it. */
+  readonly sample?: number | boolean
   /** The JSON Schema of the raw value, with no `$ref`. Set for the `formwright-forms` target only. */
   readonly schema?: Readonly<Record<string, unknown>>
 }

@@ -138,10 +138,28 @@ function typeName(schema: Schema): unknown {
 
 const LEAVES: ReadonlySet<unknown> = new Set(['string', 'integer', 'number', 'boolean'])
 
+/** The test of each leaf type that is not text, the smallest type first. */
+const LEAF_TESTS: ReadonlyArray<readonly [ScalarType['json'], (value: unknown) => boolean]> = [
+  ['integer', is.integer],
+  ['number', is.number],
+  ['boolean', is.boolean],
+]
+
+/** The leaf of an `enum` with no `type` and no text: the type of its values, and the first one. */
+function enumLeaf(schema: Schema): ScalarType | undefined {
+  const values = schema['enum']
+  if (!is.array(values) || !is.undefined(schema['type'])) return undefined
+  const sample = values.find(value => is.number(value) || is.boolean(value))
+  if (is.undefined(sample)) return undefined
+  const real = values.filter(value => value !== null)
+  const json = LEAF_TESTS.find(([, test]) => real.every(test))?.[0] ?? 'unknown'
+  return { kind: 'scalar', json, sample: sample as number | boolean }
+}
+
 /** The leaf type of a schema, with the codec of its `format`. */
 function leafOf(schema: Schema): ScalarType {
   const type = typeName(schema)
-  if (!LEAVES.has(type)) return { kind: 'scalar', json: 'unknown' }
+  if (!LEAVES.has(type)) return enumLeaf(schema) ?? { kind: 'scalar', json: 'unknown' }
   const json = type as Exclude<ScalarType['json'], 'unknown'>
   const codec = codecForFormat(json, is.string(schema['format']) ? schema['format'] : undefined)
   return codec ? { kind: 'scalar', json, codec } : { kind: 'scalar', json }
@@ -305,8 +323,10 @@ export class SchemaWalker {
     return !!existing
   }
 
+  /** `true` for a list with text. A list with no text gives no class: it is a plain value. */
   isEnum(schema: Schema): boolean {
-    return is.array(schema['enum']) && (schema['type'] === 'string' || is.undefined(schema['type']))
+    const { type, enum: values } = schema
+    return is.array(values) && values.some(is.string) && (type === 'string' || is.undefined(type))
   }
 
   isUnion(schema: Schema): boolean {

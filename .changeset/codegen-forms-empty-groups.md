@@ -9,3 +9,4 @@ The forms of `formwright-forms` accept an empty optional group and each kind of 
 - An `enum` or a `const` of numbers, booleans or more than one type, with `null` or with no `type`, gives a choice with the right options, a checkbox or a constant. The JSON keeps the type of each value, and the form refuses a value that is not in the list.
 - A list of values that a control cannot show, and a `null` branch of a schema with logic, now give a warning.
 - A `oneOf` with a `null` option and a discriminator with no `mapping` does not stop the run.
+- For each target: an `enum` with no text and no `type`, such as `{ enum: [0, 1] }`, is a number or a boolean, and the mocks use its first value. It stopped a run with `harnessed`, and it gave an enum class with no member.

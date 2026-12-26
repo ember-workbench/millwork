@@ -105,7 +105,8 @@ function stringDefault({ ctx, owner, field }: Defaulted): string {
 }
 
 /** The default of a leaf with no codec, or with a codec that has no default. */
-function leafDefault(at: Defaulted, { json }: ScalarType): string {
+function leafDefault(at: Defaulted, { json, sample }: ScalarType): string {
+  if (sample !== undefined) return literal(sample)
   if (json === 'string') return stringDefault(at)
   if (json === 'integer' || json === 'number') {
     return String(sampleNumber(at.field.rules ?? {}, json === 'integer'))

@@ -327,3 +327,33 @@ test('a quote in the base URL gives valid GraphQL requests and mocks', async () 
     expect(out['mocks.ts']).toContain(String.raw`'/it\'s`)
   }
 })
+
+test('an enum with no text and no type is a plain value, and the mocks use its first value', async () => {
+  const properties = {
+    level: { enum: [10, 20] },
+    rate: { enum: [0.5, 2] },
+    done: { enum: [true] },
+    none: { enum: [null, 3] },
+    kind: ref('Kind'),
+    kinds: { type: 'array', minItems: 1, items: ref('Kind') },
+    mixed: { enum: [1, true] },
+    state: { enum: ['open', 1] },
+    nothing: { type: 'string', enum: [null], nullable: true },
+  }
+  const Box = { type: 'object', required: Object.keys(properties), properties }
+  const text = openapi(
+    { Kind: { enum: [7, 8] }, Box },
+    { '/b': { get: { responses: ok(ref('Box')) } } },
+  )
+  const out = await files(text)
+  expect(out['structures.ts']).toContain('accessor level!: number')
+  expect(out['structures.ts']).toContain('accessor rate!: number')
+  expect(out['structures.ts']).toContain('accessor done!: boolean')
+  expect(out['structures.ts']).toContain('accessor kinds!: number[]')
+  expect(out['structures.ts']).toContain('accessor state!: BoxState')
+  expect(out['enums.ts']!.match(/extends Enum/g)).toHaveLength(1)
+  const [factory] = /boxFactory = [\s\S]*?\n\}/.exec(out['mocks.ts']!)!
+  expect(factory.replace(/\s+/g, ' ')).toContain(
+    "level: 10, rate: 0.5, done: true, none: 3, kind: 7, kinds: () => [7], mixed: 1, state: 'open', nothing: 'nothing',",
+  )
+})
