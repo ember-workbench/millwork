@@ -13,11 +13,12 @@
     "start": "vite",
     "dev": "vite",
     "typecheck": "ember-tsc --build",
-    "test": "millwork-codegen --check && ember-tsc --build && vite build --mode development && testem ci --port 0",
-    "codegen": "millwork-codegen"
+    "test": "millwork-codegen --check && millwork-codegen --check --config millwork.forms.config.json && ember-tsc --build && vite build --mode development && testem ci --port 0",
+    "codegen": "millwork-codegen && millwork-codegen --config millwork.forms.config.json"
   },
   "dependencies": {
-    "@ember-formwright/ember": "^3.0.0",
+    "@ember-formwright/ember": "^4.4.0",
+    "@ember-formwright/json-schema": "^4.4.0",
     "@millwork-ts/contract": "^1.3.0",
     "@millwork-ts/core": "^1.3.0",
     "@millwork-ts/warp-drive": "^1.3.0",
@@ -30,7 +31,7 @@
     "@babel/plugin-transform-runtime": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
-    "@ember-formwright/test-support": "^4.0.1",
+    "@ember-formwright/test-support": "^4.4.0",
     "@ember-joinery/ember": "^1.1.0",
     "@ember/app-tsconfig": "^2.0.0",
     "@ember/optional-features": "^3.0.0",

@@ -59,6 +59,7 @@ export const FILES = {
   schemas: 'schemas',
   wire: 'wire',
   validators: 'validators',
+  forms: 'forms',
   mocks: 'mocks',
   normalizers: 'normalizers',
   requests: 'requests',

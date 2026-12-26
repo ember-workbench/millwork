@@ -23,6 +23,8 @@ export interface ScalarType {
   readonly kind: 'scalar'
   readonly json: 'string' | 'number' | 'integer' | 'boolean' | 'unknown'
   readonly codec?: CodecRef
+  /** The JSON Schema of the raw value, with no `$ref`. Set for the `formwright-forms` target only. */
+  readonly schema?: Readonly<Record<string, unknown>>
 }
 
 /** A reference to a named object, enum or union. */
@@ -71,6 +73,7 @@ export interface Field {
   readonly nullable: boolean
   readonly readOnly: boolean
   readonly rules?: Rules
+  readonly title?: string
   readonly description?: string
   readonly example?: unknown
   readonly default?: unknown
@@ -78,6 +81,11 @@ export interface Field {
   relation?: Relation
   /** A constant value (a discriminator member, for example). */
   readonly constant?: string
+  /**
+   * The JSON Schema of a field with logic next to its `$ref`, with each `$ref` in place. Set for
+   * the `formwright-forms` target only.
+   */
+  readonly schema?: Readonly<Record<string, unknown>>
 }
 
 /** What the reader knows before classification. */
@@ -100,6 +108,12 @@ export interface ObjectType {
   readonly source: Source
   readonly description?: string
   readonly hints: ObjectHints
+  /**
+   * The JSON Schema logic of the object, with no `$ref`: `if`, `then` and `else`, dependent
+   * properties, and a `oneOf` or an `anyOf` next to the properties. Each entry is one part of an
+   * `allOf`. Set for the `formwright-forms` target only.
+   */
+  readonly logic?: ReadonlyArray<Readonly<Record<string, unknown>>>
   /** Set by the classifier. */
   classified?: ObjectKind
   /** The classifier rule that decided `classified`. */

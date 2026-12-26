@@ -1,0 +1,6 @@
+{
+  "source": { "path": "api/booking.openapi.yaml" },
+  "out": "app/generated-forms",
+  "decorators": "legacy",
+  "targets": ["formwright-forms"]
+}

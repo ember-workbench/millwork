@@ -115,6 +115,7 @@ class Conversion {
       source: object.source,
       hints: { ...object.hints, entity: 'jsonapi', resourceType: type },
       ...(object.description ? { description: object.description } : {}),
+      ...(attributes?.logic ? { logic: attributes.logic } : {}),
     })
   }
 

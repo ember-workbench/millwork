@@ -100,6 +100,7 @@ export async function readContract(
   const text = await read(config.source.path)
   const kind = sourceKind(config, text)
   const file = config.source.path.split('/').pop() ?? config.source.path
+  const keepSchemas = config.targets?.includes('formwright-forms') ?? false
   let contract: Contract
   if (kind === 'graphql') {
     const { readGraphql } = await import('./read/graphql.js')
@@ -110,10 +111,13 @@ export async function readContract(
       read,
       path: config.source.path,
       warn: warnerOf(options),
+      keepSchemas,
+      // Only the forms follow the logic of a schema: with another target, the warning is true.
+      held: keepSchemas && config.targets?.length === 1 ? ['if', 'then', 'else'] : [],
     })
   } else {
     const { applyJsonApi } = await import('./read/jsonapi.js')
-    contract = applyJsonApi(readOpenApi(text, file), kind === 'jsonapi')
+    contract = applyJsonApi(readOpenApi(text, file, { keepSchemas }), kind === 'jsonapi')
   }
   return classify(contract, config)
 }
@@ -125,6 +129,8 @@ async function prettierFormat(text: string, path: string): Promise<string> {
     return await prettier.format(text, { ...options, filepath: path })
   } catch (error) {
     if ((error as { code?: string }).code === 'ERR_MODULE_NOT_FOUND') return text
+    // Prettier reads a .gts file only with prettier-plugin-ember-template-tag.
+    if (path.endsWith('.gts') && (error as Error).name === 'UndefinedParserError') return text
     throw error
   }
 }
@@ -147,6 +153,10 @@ async function emitTargets(ctx: Context, targets: ReadonlySet<Target>): Promise<
   if (targets.has('millwork')) out.set('structures', emitStructures(ctx))
   if (targets.has('warp-drive')) out.set('schemas', emitSchemas(ctx))
   if (targets.has('formwright')) out.set('validators', emitValidators(ctx))
+  if (targets.has('formwright-forms')) {
+    const { emitForms } = await import('./emit/formwright-forms.js')
+    out.set('forms', emitForms(ctx))
+  }
   if (targets.has('harnessed') || targets.has('warp-drive')) out.set('wire', emitWire(ctx))
   if (targets.has('harnessed')) {
     const { emitMocks } = await import('./emit/harnessed.js')
@@ -179,8 +189,10 @@ async function formatFiles(
   const index: string[] = []
   for (const [name, text] of out) {
     if (text === undefined) continue
-    const path = `${FILES[name]}.ts`
+    const path = `${FILES[name]}.${name === 'forms' ? 'gts' : 'ts'}`
     files.set(path, await format(text, resolve(outDir, path)))
+    // The forms are Ember components: an import of the index must not load them.
+    if (name === 'forms') continue
     index.push(`export * from './${FILES[name]}.js'`)
   }
   return files.set('index.ts', await format(`${index.join('\n')}\n`, resolve(outDir, 'index.ts')))

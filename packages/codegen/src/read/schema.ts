@@ -19,6 +19,7 @@ import {
   type UnionType,
 } from '../ir.js'
 import { pascal, singular } from '../names.js'
+import { hasRefLogic, inlineSchema, logicOf } from './inline.js'
 
 /** A JSON Schema object, as the walker sees it. */
 export type Schema = Record<string, unknown>
@@ -77,7 +78,7 @@ const EXCLUSIVE = [
 ] as const
 
 /** The rules of a schema. `minimum: 0` with `exclusiveMinimum: true` is `exclusiveMinimum: 0`. */
-function rulesOf(schema: Schema): Rules {
+export function rulesOf(schema: Schema): Rules {
   const rules: Schema = {}
   for (const rule of RULE_KEYS) if (!is.undefined(schema[rule])) rules[rule] = schema[rule]
   for (const [flag, limit] of EXCLUSIVE) {
@@ -218,6 +219,11 @@ export interface WalkerOptions {
   readonly inferDiscriminator?: boolean
   /** `true` gives a named schema the name in its `x-millwork-name`, when it has one. */
   readonly definitionNames?: boolean
+  /**
+   * `true` keeps the parts of the contract that the IR has no form for, as JSON Schema: `logic`
+   * of an object and `schema` of a codec. The Formwright forms need them.
+   */
+  readonly keepSchemas?: boolean | undefined
 }
 
 /** The state of one walk: the named types that it found. */
@@ -365,6 +371,14 @@ export class SchemaWalker {
     return codec ? { kind: 'scalar', json: 'unknown', codec } : undefined
   }
 
+  /** The leaf of `codecOf`, with the JSON Schema of the raw value: the codec does not have it. */
+  private codecLeaf(schema: Schema, at: Source): ScalarType | undefined {
+    const codec = this.codecOf(schema)
+    if (!codec || !this.options.keepSchemas) return codec
+    const raw = inlineSchema(this, schema, at)
+    return raw && Object.keys(raw).length > 0 ? { ...codec, schema: raw } : codec
+  }
+
   addEnum(name: string, schema: Schema, at: Source): EnumType {
     const values = (schema['enum'] as unknown[]).filter(is.string)
     const names = schema['x-enum-varnames']
@@ -479,6 +493,7 @@ export class SchemaWalker {
     const flat = this.flatten(schema, at)
     const required = new Set(requiredOf(flat))
     const mark = flat['x-millwork']
+    const logic = this.options.keepSchemas ? logicOf(this, schema, at) : []
     const type: ObjectType = {
       kind: 'object',
       name,
@@ -489,6 +504,7 @@ export class SchemaWalker {
         ...(input ? { input } : {}),
       },
       ...descriptionOf(flat),
+      ...(logic.length > 0 ? { logic } : {}),
     }
     this.types.set(name, type)
     for (const [prop, property] of Object.entries(propertiesOf(flat))) {
@@ -512,10 +528,14 @@ export class SchemaWalker {
       nullable: isNullable(target),
       readOnly: target['readOnly'] === true,
       ...(Object.keys(rules).length > 0 ? { rules } : {}),
+      ...(is.string(target['title']) ? { title: target['title'] } : {}),
       ...descriptionOf(target),
       ...this.exampleOf(target),
       ...(is.undefined(target['default']) ? {} : { default: target['default'] }),
       ...(constant ? { constant } : {}),
+      ...(this.options.keepSchemas && hasRefLogic(target)
+        ? { schema: inlineSchema(this, target, source) }
+        : {}),
     }
   }
 
@@ -561,7 +581,7 @@ export class SchemaWalker {
     if (is.string(schema['$ref'])) {
       return { kind: 'schema', to: this.resolve(schema['$ref'], at) }
     }
-    const codec = this.codecOf(schema)
+    const codec = this.codecLeaf(schema, at)
     if (codec) return { kind: 'done', type: codec }
     if (this.isEnum(schema)) {
       return { kind: 'done', type: { kind: 'ref', name: this.addEnum(name, schema, at).name } }
@@ -609,7 +629,7 @@ export class SchemaWalker {
   refTo(definition: Definition, at: Source): TypeRef {
     const { schema, name } = definition
     if (!schema) throw new ContractError(`$ref not found: ${definition.ref}`, at)
-    const codec = this.codecOf(schema)
+    const codec = this.codecLeaf(schema, definition.source)
     if (codec) return codec
     this.readNamed(name, schema, definition.source)
     const typeName = this.typeName(name, schema)
