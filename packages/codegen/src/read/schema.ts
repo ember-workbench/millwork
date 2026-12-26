@@ -106,6 +106,12 @@ function descriptionOf(schema: Schema): { description?: string } {
   return is.string(schema['description']) ? { description: schema['description'] } : {}
 }
 
+/** The kind that the `x-millwork` of an object schema gives, when it gives one. */
+function markOf(schema: Schema): { mark?: ObjectKind } {
+  const mark = schema['x-millwork']
+  return is.string(mark) && MARKS.has(mark) ? { mark: mark as ObjectKind } : {}
+}
+
 /** The properties of a schema, or an empty object. */
 function propertiesOf(schema: Schema): Record<string, Schema> {
   const properties = schema['properties']
@@ -492,50 +498,62 @@ export class SchemaWalker {
   addObject(name: string, schema: Schema, at: Source, input = false): ObjectType {
     const flat = this.flatten(schema, at)
     const required = new Set(requiredOf(flat))
-    const mark = flat['x-millwork']
     const logic = this.options.keepSchemas ? logicOf(this, schema, at) : []
     const type: ObjectType = {
       kind: 'object',
       name,
       fields: [],
       source: at,
-      hints: {
-        ...(is.string(mark) && MARKS.has(mark) ? { mark: mark as ObjectKind } : {}),
-        ...(input ? { input } : {}),
-      },
+      hints: { ...markOf(flat), ...(input ? { input } : {}) },
       ...descriptionOf(flat),
       ...(logic.length > 0 ? { logic } : {}),
     }
     this.types.set(name, type)
     for (const [prop, property] of Object.entries(propertiesOf(flat))) {
       const source = this.propertySources.get(property) ?? child(at, `/properties/${prop}`)
-      type.fields.push(this.field(name, prop, property, required.has(prop), source))
+      type.fields.push(this.field(name, prop, { schema: property, source }, required.has(prop)))
     }
     return type
   }
 
-  field(parent: string, name: string, property: Schema, required: boolean, at: Source): Field {
-    const schema = this.view(property)
-    const ref = schema['$ref']
-    const { schema: target, source } =
-      is.string(ref) && !this.named(schema, at) ? this.resolve(ref, at) : { schema, source: at }
-    const rules = rulesOf(target)
-    const constant = is.string(target['const']) ? target['const'] : undefined
+  /** The field of a property. `property` has the schema of the property and its place. */
+  field(parent: string, name: string, property: Located, required: boolean): Field {
+    const { schema, source } = this.targetOf(property)
     return {
       name,
-      type: this.typeOf(target, parent, name, source),
+      type: this.typeOf(schema, parent, name, source),
       optional: !required,
-      nullable: isNullable(target),
-      readOnly: target['readOnly'] === true,
-      ...(Object.keys(rules).length > 0 ? { rules } : {}),
-      ...(is.string(target['title']) ? { title: target['title'] } : {}),
-      ...descriptionOf(target),
-      ...this.exampleOf(target),
-      ...(is.undefined(target['default']) ? {} : { default: target['default'] }),
-      ...(constant ? { constant } : {}),
-      ...(this.options.keepSchemas && hasRefLogic(target)
-        ? { schema: inlineSchema(this, target, source) }
+      nullable: isNullable(schema),
+      readOnly: schema['readOnly'] === true,
+      ...this.factsOf(schema),
+      ...(this.options.keepSchemas && hasRefLogic(schema)
+        ? { schema: inlineSchema(this, schema, source) }
         : {}),
+    }
+  }
+
+  /** The schema that describes a property: the target of its `$ref`, when that has no name. */
+  private targetOf({ schema: property, source }: Located): Located {
+    const schema = this.view(property)
+    const ref = schema['$ref']
+    return is.string(ref) && !this.named(schema, source)
+      ? this.resolve(ref, source)
+      : { schema, source }
+  }
+
+  /** What a schema says of a field, next to its type. */
+  private factsOf(
+    schema: Schema,
+  ): Pick<Field, 'rules' | 'title' | 'description' | 'example' | 'default' | 'constant'> {
+    const rules = rulesOf(schema)
+    const constant = schema['const']
+    return {
+      ...(Object.keys(rules).length > 0 ? { rules } : {}),
+      ...(is.string(schema['title']) ? { title: schema['title'] } : {}),
+      ...descriptionOf(schema),
+      ...this.exampleOf(schema),
+      ...(is.undefined(schema['default']) ? {} : { default: schema['default'] }),
+      ...(is.nonEmptyString(constant) ? { constant } : {}),
     }
   }
 
