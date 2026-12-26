@@ -34,15 +34,11 @@
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css"
     />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"
-    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
     />
     <link rel="stylesheet" href="../site.css" />
     <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
@@ -114,7 +110,10 @@
 
       <section id="start">
         <p class="eyebrow">Getting started</p>
-        <h2>Generate from a contract</h2>
+        <h2>
+          Generate from a contract
+          <a class="anchor" href="#start" aria-label="Link to this section"></a>
+        </h2>
         <p>
           One API contract gives the typed parts of the Ember Workbench. Codegen writes the
           WarpDrive schemas, the Real Enums and the Millwork shapes and values. It also writes the
@@ -161,7 +160,9 @@ const Store = useRecommendedStore({
 
       <section id="output">
         <p class="eyebrow">Getting started</p>
-        <h2>What it writes</h2>
+        <h2>
+          What it writes <a class="anchor" href="#output" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Each file starts with a "do not edit" line. Run the CLI again when the contract changes.
         </p>
@@ -222,7 +223,7 @@ const Store = useRecommendedStore({
 
       <section id="openapi">
         <p class="eyebrow">Contracts</p>
-        <h2>OpenAPI</h2>
+        <h2>OpenAPI <a class="anchor" href="#openapi" aria-label="Link to this section"></a></h2>
         <p>
           The reader takes OpenAPI 3.0 and 3.1, in YAML or JSON. It reads each schema under
           <code>components.schemas</code>, and each path and method.
@@ -254,7 +255,7 @@ const Store = useRecommendedStore({
 
       <section id="jsonapi">
         <p class="eyebrow">Contracts</p>
-        <h2>JSON:API</h2>
+        <h2>JSON:API <a class="anchor" href="#jsonapi" aria-label="Link to this section"></a></h2>
         <p>
           JSON:API has no schema language of its own. Describe the API with an OpenAPI document
           whose bodies are JSON:API documents. The reader finds each resource object: an object with
@@ -281,7 +282,7 @@ const Store = useRecommendedStore({
 
       <section id="graphql">
         <p class="eyebrow">Contracts</p>
-        <h2>GraphQL</h2>
+        <h2>GraphQL <a class="anchor" href="#graphql" aria-label="Link to this section"></a></h2>
         <p>
           The reader takes SDL (<code>.graphql</code>) or an introspection result
           (<code>.json</code>).
@@ -320,7 +321,10 @@ content.data.state // OrderState.Shipped</code></pre>
 
       <section id="classify">
         <p class="eyebrow">Contracts</p>
-        <h2>How types are classified</h2>
+        <h2>
+          How types are classified
+          <a class="anchor" href="#classify" aria-label="Link to this section"></a>
+        </h2>
         <p>
           A contract does not say if an object is an entity, a shape or a value. Codegen decides
           with these rules, in this order. It uses the first rule that applies.
@@ -352,7 +356,9 @@ content.data.state // OrderState.Shipped</code></pre>
 
       <section id="codec-map">
         <p class="eyebrow">Contracts</p>
-        <h2>Codec map</h2>
+        <h2>
+          Codec map <a class="anchor" href="#codec-map" aria-label="Link to this section"></a>
+        </h2>
         <div class="table-wrap">
           <table class="striped">
             <thead>
@@ -410,7 +416,9 @@ content.data.state // OrderState.Shipped</code></pre>
 
       <section id="warp-drive">
         <p class="eyebrow">The output</p>
-        <h2>WarpDrive</h2>
+        <h2>
+          WarpDrive <a class="anchor" href="#warp-drive" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Each entity gets a resource schema and a record type. The default door is SchemaRecord.
           Set <code>door: 'legacy'</code> for legacy-mode schemas.
@@ -427,7 +435,14 @@ content.data.state // OrderState.Shipped</code></pre>
     { kind: 'belongsTo', name: 'customer', type: 'customer', options: { async: false, inverse: null, linksMode: true } },
   ],
 })</code></pre>
-        <h3>REST and GraphQL responses</h3>
+        <h3 id="warp-drive-rest-and-graphql-responses">
+          REST and GraphQL responses
+          <a
+            class="anchor"
+            href="#warp-drive-rest-and-graphql-responses"
+            aria-label="Link to this section"
+          ></a>
+        </h3>
         <p>
           WarpDrive's cache reads JSON:API. For a REST or GraphQL contract, codegen writes the
           entity map and the <code>contractRequests</code> handler. A request with
@@ -441,7 +456,10 @@ content.data.customer.name</code></pre>
 
       <section id="millwork">
         <p class="eyebrow">The output</p>
-        <h2>Shapes and values</h2>
+        <h2>
+          Shapes and values
+          <a class="anchor" href="#millwork" aria-label="Link to this section"></a>
+        </h2>
         <p>Each object that is not an entity becomes a class in the class form, with its rules.</p>
         <pre><code class="language-ts">export class Address extends Shape {
   static override type = 'address'
@@ -456,7 +474,9 @@ content.data.customer.name</code></pre>
 
       <section id="real-enums">
         <p class="eyebrow">The output</p>
-        <h2>Real Enums</h2>
+        <h2>
+          Real Enums <a class="anchor" href="#real-enums" aria-label="Link to this section"></a>
+        </h2>
         <pre><code class="language-ts">export class OrderState extends Enum {
   static Pending = OrderState.of('pending')
   static Shipped = OrderState.of('shipped')
@@ -475,7 +495,10 @@ content.data.customer.name</code></pre>
 
       <section id="formwright">
         <p class="eyebrow">The output</p>
-        <h2>Formwright validators</h2>
+        <h2>
+          Formwright validators
+          <a class="anchor" href="#formwright" aria-label="Link to this section"></a>
+        </h2>
         <p>
           <code>validators</code> has a Standard Schema for each type. Each one checks raw JSON, a
           shape or value, or a record with the same fields. Pass it to the Formwright
@@ -496,7 +519,9 @@ content.data.customer.name</code></pre>
 
       <section id="harnessed">
         <p class="eyebrow">The output</p>
-        <h2>Harnessed mocks</h2>
+        <h2>
+          Harnessed mocks <a class="anchor" href="#harnessed" aria-label="Link to this section"></a>
+        </h2>
         <p>
           <code>mocks.ts</code> calls <code>@harnessed-ts/mock</code>. It adds no mock logic of its
           own.
@@ -530,7 +555,9 @@ await api.use(...harnesses)</code></pre>
 
       <section id="extend">
         <p class="eyebrow">Going further</p>
-        <h2>Custom behaviour</h2>
+        <h2>
+          Custom behaviour <a class="anchor" href="#extend" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Do not edit the generated files. To add behaviour to a shape or value, write the class in
           your own file. Then add the class to <code>extend</code>. The generated code then imports
@@ -541,7 +568,7 @@ await api.use(...harnesses)</code></pre>
 
       <section id="ci">
         <p class="eyebrow">Going further</p>
-        <h2>In CI</h2>
+        <h2>In CI <a class="anchor" href="#ci" aria-label="Link to this section"></a></h2>
         <pre><code class="language-bash">npx millwork-codegen --check   # fails when a file differs from the contract
 npx millwork-codegen --watch   # writes the files again when the contract changes</code></pre>
         <p>
@@ -552,7 +579,9 @@ npx millwork-codegen --watch   # writes the files again when the contract change
 
       <section id="limits">
         <p class="eyebrow">Going further</p>
-        <h2>Known limits</h2>
+        <h2>
+          Known limits <a class="anchor" href="#limits" aria-label="Link to this section"></a>
+        </h2>
         <ul>
           <li>Codegen does not support Swagger 2.0, AsyncAPI, Protobuf or gRPC.</li>
           <li>Only local <code>$ref</code> values. Bundle a multi-file contract first.</li>
@@ -606,6 +635,21 @@ npx millwork-codegen --watch   # writes the files again when the contract change
 </footer>
     <!-- /workbench-footer -->
 
+    <script>
+      // A copy button on each code sample (BRAND.md section 12).
+      for (const pre of document.querySelectorAll('main pre')) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'copy'
+        button.textContent = 'Copy'
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(pre.querySelector('code').textContent)
+          button.textContent = 'Copied'
+          setTimeout(() => (button.textContent = 'Copy'), 1500)
+        })
+        pre.append(button)
+      }
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>

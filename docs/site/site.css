@@ -7,9 +7,42 @@
   --brand-amber: #f59e0b;
   --brand-ink: #0f172a;
   --brand-ink-light: #f8fafc;
-  --pico-font-family-sans-serif:
+  /* BRAND.md section 10: Inter for text, JetBrains Mono for code. */
+  --font-sans:
     Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --pico-font-family-sans-serif: var(--font-sans);
+  --pico-font-family-monospace: var(--font-mono);
   --pico-font-family: var(--pico-font-family-sans-serif);
+  /* light-dark() in the code colors follows the scheme of the page. */
+  color-scheme: light dark;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* The anchor links after a heading and a jump to a section stop under the 56px bar. */
+html {
+  scroll-padding-top: 72px;
+}
+
+/* The type scale of BRAND.md section 10. */
+body {
+  font: 400 1rem/1.65 var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 /* The same selectors as Pico, so these rules win by source order. */
@@ -188,7 +221,7 @@
 
 .hero h1 {
   margin-bottom: 1.25rem;
-  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-size: clamp(2.4rem, 6vw, 4.25rem);
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.03em;
@@ -382,10 +415,10 @@ main > section {
 
 main > section > h2 {
   margin-bottom: 1rem;
-  font-size: clamp(1.75rem, 3.5vw, 2.25rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
 }
 
 /* The intro paragraph under a heading: readable width, then a fixed gap. */
@@ -507,19 +540,34 @@ details {
   --wb-gutter: var(--space-gutter);
 }
 
-/* Code blocks: one editor-style surface in both schemes. Pico pads the inner
-   <code> and Prism pads the <pre>; only the <pre> pads here, so indents don't double. */
+/* Code blocks: the GitHub high-contrast pair (BRAND.md section 11), github-light-high-contrast
+   and github-dark-high-contrast. A block follows the scheme of the page. Prism puts the token
+   classes; these colors replace a Prism theme. Pico pads the inner <code> and Prism pads the
+   <pre>; only the <pre> pads here, so indents do not double. */
+:root {
+  --code-bg: light-dark(#ffffff, #0a0c10);
+  --code-fg: light-dark(#0e1116, #f0f3f6);
+  --code-line: light-dark(#d1d9e0, #3d444d);
+  --tok-key: light-dark(#a0111f, #ff9492); /* keywords, operators */
+  --tok-fn: light-dark(#622cbc, #dbb7ff); /* functions, classes */
+  --tok-str: light-dark(#032563, #addcff); /* strings */
+  --tok-num: light-dark(#023b95, #91cbff); /* numbers, constants, properties */
+  --tok-com: light-dark(#66707b, #bdc4cc); /* comments */
+  --tok-tag: light-dark(#024c1a, #72f088); /* tags, inserted lines */
+}
+
 pre,
 pre[class*='language-'] {
+  position: relative;
   margin: 0 0 var(--pico-typography-spacing-vertical);
-  padding: 1.25rem 1.5rem;
+  padding: 1rem 1.1rem;
   overflow-x: auto;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  border-radius: 12px;
-  background: #0d1117;
-  color: #e2e8f0;
-  font-size: clamp(0.75rem, 0.65rem + 0.35vw, 0.875rem);
-  line-height: 1.65;
+  border: 1px solid var(--code-line);
+  border-radius: 0.7rem;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-size: 0.82rem;
+  line-height: 1.7;
   tab-size: 2;
 }
 
@@ -529,7 +577,7 @@ pre > code[class*='language-'] {
   padding: 0;
   background: none;
   color: inherit;
-  font-family: var(--pico-font-family-monospace);
+  font-family: var(--font-mono);
   font-size: inherit;
   line-height: inherit;
   text-shadow: none;
@@ -538,15 +586,46 @@ pre > code[class*='language-'] {
   overflow-wrap: anywhere;
 }
 
+code,
+pre {
+  font-family: var(--font-mono);
+  /* JetBrains Mono joins => into one glyph. Code must show each character. */
+  font-variant-ligatures: none;
+}
+
+.token:is(.comment, .prolog, .doctype, .cdata) {
+  color: var(--tok-com);
+}
+
+.token:is(.keyword, .operator, .important, .atrule) {
+  color: var(--tok-key);
+}
+
+.token:is(.function, .class-name, .attr-name) {
+  color: var(--tok-fn);
+}
+
+.token:is(.string, .char, .attr-value, .regex, .template-string) {
+  color: var(--tok-str);
+}
+
+.token:is(.number, .boolean, .constant, .variable, .property, .builtin) {
+  color: var(--tok-num);
+}
+
+.token:is(.tag, .selector, .inserted) {
+  color: var(--tok-tag);
+}
+
+.token.punctuation {
+  color: var(--code-fg);
+}
+
 /* Side-by-side code pairs only once each half is wide enough to read. */
 @media (max-width: 1099px) {
   .grid:has(> article > pre, > pre) {
     grid-template-columns: 1fr;
   }
-}
-
-:root:not([data-theme='dark']) pre {
-  border-color: transparent;
 }
 
 .hero code {
@@ -661,7 +740,55 @@ pre > code[class*='language-'] {
 
 .guide > section {
   min-width: 0;
+  max-width: 46rem;
   padding-top: 3.5rem;
+}
+
+/* BRAND.md section 10: the headings of a guide page. */
+.guide > section > h2 {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.guide h3 {
+  font-size: 1.15rem;
+}
+
+/* An anchor link after each h2 and h3 (BRAND.md section 12). The # is CSS, so the search index
+   does not show it in the title. */
+.anchor {
+  margin-left: 0.35em;
+  color: var(--pico-muted-color);
+  text-decoration: none;
+  opacity: 0;
+}
+
+.anchor::after {
+  content: '#';
+}
+
+:is(h2, h3):hover > .anchor,
+.anchor:focus-visible {
+  opacity: 1;
+}
+
+/* The copy button of a guide code sample, with room for it at the end of each line. */
+pre:has(> button.copy) {
+  padding-right: 4.5rem;
+}
+
+pre > button.copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: auto;
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--code-line);
+  border-radius: 0.4rem;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font: 500 0.75rem/1.4 var(--font-sans);
 }
 
 .guide-toc nav {
@@ -771,6 +898,23 @@ body .site-nav :focus-visible {
   body .site-nav a:visited {
     font-size: 14px;
   }
+}
+
+/* The search box is in a shadow root that has light tokens. A rule on the host wins over :host,
+   so these dark tokens keep the box and its palette readable on the dark bar in both themes. */
+body .site-nav [data-scribe-palette] {
+  --background: oklch(14.5% 0 0);
+  --foreground: oklch(98.5% 0 0);
+  --popover: oklch(20.5% 0 0);
+  --popover-foreground: oklch(98.5% 0 0);
+  --muted: oklch(26.9% 0 0);
+  --muted-foreground: oklch(70.8% 0 0);
+  --accent: oklch(26.9% 0 0);
+  --accent-foreground: oklch(98.5% 0 0);
+  --border: oklch(100% 0 0 / 0.1);
+  --input: oklch(100% 0 0 / 0.15);
+  --ring: oklch(55.6% 0 0);
+  color-scheme: dark;
 }
 
 /* A wood grain under the hero, the same on each Workbench site. It is drawn by an SVG filter:

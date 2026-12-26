@@ -34,15 +34,11 @@
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css"
     />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"
-    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
     />
     <link rel="stylesheet" href="../site.css" />
     <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
@@ -123,7 +119,7 @@
 
       <section id="install">
         <p class="eyebrow">Getting started</p>
-        <h2>Install</h2>
+        <h2>Install <a class="anchor" href="#install" aria-label="Link to this section"></a></h2>
         <p>
           Core holds the codec contract, shapes, values and every codec that needs no peer library.
           The WarpDrive adapter connects them to a store. Add other packages only for the libraries
@@ -140,7 +136,9 @@ pnpm add @millwork-ts/temporal temporal-polyfill</code></pre>
 
       <section id="terms">
         <p class="eyebrow">Getting started</p>
-        <h2>Shapes and values</h2>
+        <h2>
+          Shapes and values <a class="anchor" href="#terms" aria-label="Link to this section"></a>
+        </h2>
         <p>
           A record is an entity: it has an id, and the store tracks it. The parts inside a record
           have no id. Millwork has two kinds of part, after the
@@ -169,7 +167,9 @@ pnpm add @millwork-ts/temporal temporal-polyfill</code></pre>
 
       <section id="codecs">
         <p class="eyebrow">Codecs</p>
-        <h2>The codec contract</h2>
+        <h2>
+          The codec contract <a class="anchor" href="#codecs" aria-label="Link to this section"></a>
+        </h2>
         <p>
           A codec is a frozen object with a name and four functions. Every codec in Millwork comes
           from <code>defineCodec</code>, which adds the rules for <code>null</code>, errors and
@@ -213,7 +213,14 @@ pnpm add @millwork-ts/temporal temporal-polyfill</code></pre>
             </tbody>
           </table>
         </div>
-        <h3>Bad data is <code>undefined</code></h3>
+        <h3 id="codecs-bad-data-is-undefined">
+          Bad data is <code>undefined</code>
+          <a
+            class="anchor"
+            href="#codecs-bad-data-is-undefined"
+            aria-label="Link to this section"
+          ></a>
+        </h3>
         <p>
           When a codec cannot read a raw value, the field reads <code>undefined</code> and Millwork
           sends a report. One bad field does not fail the whole response. By default the report is
@@ -231,7 +238,9 @@ onInvalid(undefined) // back to the default warning</code></pre>
           <code>null</code> and a missing value read as <code>undefined</code> with no report. To
           keep <code>null</code> as <code>null</code>, wrap the codec: <code>nullable(money)</code>.
         </p>
-        <h3>Equality</h3>
+        <h3 id="codecs-equality">
+          Equality <a class="anchor" href="#codecs-equality" aria-label="Link to this section"></a>
+        </h3>
         <p>
           Each codec decides what "the same" means. <code>money</code> compares the currency and the
           amount at a common scale, so <code>19.99 USD</code> equals <code>19.990 USD</code>. luxon
@@ -242,7 +251,9 @@ onInvalid(undefined) // back to the default warning</code></pre>
 
       <section id="core-codecs">
         <p class="eyebrow">Codecs</p>
-        <h2>Core codecs</h2>
+        <h2>
+          Core codecs <a class="anchor" href="#core-codecs" aria-label="Link to this section"></a>
+        </h2>
         <p>
           These need no peer library. Each one is a named export of <code>@millwork-ts/core</code>,
           and the store knows each one by its name.
@@ -393,13 +404,20 @@ onInvalid(undefined) // back to the default warning</code></pre>
             </tbody>
           </table>
         </div>
-        <h3>Codecs from codecs</h3>
+        <h3 id="core-codecs-codecs-from-codecs">
+          Codecs from codecs
+          <a
+            class="anchor"
+            href="#core-codecs-codecs-from-codecs"
+            aria-label="Link to this section"
+          ></a>
+        </h3>
         <p>
           <code>arrayOf</code>, <code>nullable</code>, <code>setOf</code>, <code>mapOf</code> and
           <code>rangeOf</code> wrap another codec. Their options go under <code>of</code>.
           <code>rangeOf</code> reads <code>{ start, end }</code>, <code>[a, b]</code>, ISO
-          <code>"a/b"</code> and Postgres <code>"[a,b)"</code>. Pass the codec object to a field,
-          because the store knows these by the object, not by a name.
+          <code>"a/b"</code> and Postgres <code>"[a,b)"</code>. Pass the codec object to a field.
+          These codecs have no registered name, so the store finds them by the object.
         </p>
         <pre><code class="language-ts">import { decimal, rangeOf } from '@millwork-ts/core'
 import { valueField } from '@millwork-ts/warp-drive'
@@ -409,7 +427,9 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
 
       <section id="dates">
         <p class="eyebrow">Codecs</p>
-        <h2>Dates and times</h2>
+        <h2>
+          Dates and times <a class="anchor" href="#dates" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Core has no date type. Pick one date package. Each one gives the same codec names, with
           the type of its library. Each <code>codecs</code> record has every codec two times: by
@@ -559,7 +579,9 @@ valueField('priceBand', rangeOf(decimal), { wire: 'postgres', of: { scale: 2 } }
 
       <section id="money">
         <p class="eyebrow">Codecs</p>
-        <h2>Money and decimals</h2>
+        <h2>
+          Money and decimals <a class="anchor" href="#money" aria-label="Link to this section"></a>
+        </h2>
         <p>
           The core <code>money</code> codec gives a <code>Money</code>: a <code>bigint</code>
           amount, an ISO 4217 currency and a scale. It reads a float amount, but it never writes
@@ -619,7 +641,10 @@ registerCodecs({ 'big-decimal': decimalCodec(Decimal) })</code></pre>
 
       <section id="more-codecs">
         <p class="eyebrow">Codecs</p>
-        <h2>Contact, geo and more</h2>
+        <h2>
+          Contact, geo and more
+          <a class="anchor" href="#more-codecs" aria-label="Link to this section"></a>
+        </h2>
         <p>Each of these packages wraps one library. The full options are in each README.</p>
         <div class="table-wrap">
           <table class="striped">
@@ -694,7 +719,9 @@ registerCodecs({ 'big-decimal': decimalCodec(Decimal) })</code></pre>
 
       <section id="shapes">
         <p class="eyebrow">Shapes and values</p>
-        <h2>Declare a shape</h2>
+        <h2>
+          Declare a shape <a class="anchor" href="#shapes" aria-label="Link to this section"></a>
+        </h2>
         <p>
           A shape class extends <code>Shape</code> and has a static <code>type</code>. The
           <code>type</code> is its name in schemas, because minifiers rename classes. Each
@@ -732,7 +759,10 @@ export class Order extends Shape {
           Ember compiles legacy decorators, so the fields use <code>declare</code>. With standard
           decorators, write <code>@field accessor city!: string</code>.
         </p>
-        <h3>The JSON form</h3>
+        <h3 id="shapes-the-json-form">
+          The JSON form
+          <a class="anchor" href="#shapes-the-json-form" aria-label="Link to this section"></a>
+        </h3>
         <p>
           <code>shape({ type, fields })</code> and <code>value({ type, fields })</code> make a class
           with the same power, for example from a schema that the server sends.
@@ -747,7 +777,10 @@ export const Contact = shape({
     { name: 'home', shape: Address, optional: true },
   ],
 })</code></pre>
-        <h3>Polymorphic fields</h3>
+        <h3 id="shapes-polymorphic-fields">
+          Polymorphic fields
+          <a class="anchor" href="#shapes-polymorphic-fields" aria-label="Link to this section"></a>
+        </h3>
         <p>
           Give a map of discriminator values to classes. The key is <code>$type</code> by default.
           It stays in the raw value, so it goes back to the server.
@@ -775,7 +808,9 @@ export class Checkout extends Shape {
 
       <section id="tracked">
         <p class="eyebrow">Shapes and values</p>
-        <h2>Change tracking</h2>
+        <h2>
+          Change tracking <a class="anchor" href="#tracked" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Shapes and shape arrays have the <code>Tracked</code> API. A shape keeps no change log. It
           compares the local raw value with the remote raw value at each path, with each codec
@@ -795,7 +830,10 @@ order.shipTo.rollback() // undo everything</code></pre>
         <p>
           If you set a field back to its remote value, the change is gone. No dirty flag stays on.
         </p>
-        <h3>Shape arrays</h3>
+        <h3 id="tracked-shape-arrays">
+          Shape arrays
+          <a class="anchor" href="#tracked-shape-arrays" aria-label="Link to this section"></a>
+        </h3>
         <p>
           A shape array is a frozen array. Change it with <code>add</code>, <code>remove</code> and
           <code>move</code>, so that the array tracks each change. The array names a member by its
@@ -842,7 +880,9 @@ order.items.rollback(['a']) // puts 'a' back at its remote index</code></pre>
 
       <section id="values">
         <p class="eyebrow">Shapes and values</p>
-        <h2>Value classes</h2>
+        <h2>
+          Value classes <a class="anchor" href="#values" aria-label="Link to this section"></a>
+        </h2>
         <p>
           A <code>Value</code> class is an immutable value made of fields. A write throws a
           <code>TypeError</code>. To change one, make a copy with <code>with()</code>.
@@ -869,7 +909,10 @@ full.equals(sale) // false: field by field, with each codec equals</code></pre>
 
       <section id="schema-record">
         <p class="eyebrow">WarpDrive</p>
-        <h2>SchemaRecord</h2>
+        <h2>
+          SchemaRecord
+          <a class="anchor" href="#schema-record" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Every Millwork field is a <code>kind: 'field'</code> with a Millwork Transformation. The
           cache keeps the raw JSON, and the record gives the value or the shape. Give the store
@@ -942,7 +985,14 @@ export const InvoiceSchema = withDefaults({
           Millwork memoizes a field read: <code>invoice.total === invoice.total</code>. A new raw
           value from the server gives a new value.
         </p>
-        <h3>Polaris records: <code>checkout</code></h3>
+        <h3 id="schema-record-polaris-records-checkout">
+          Polaris records: <code>checkout</code>
+          <a
+            class="anchor"
+            href="#schema-record-polaris-records-checkout"
+            aria-label="Link to this section"
+          ></a>
+        </h3>
         <p>
           A Polaris record is immutable. Edit a copy from the <code>checkout</code> of
           <code>@millwork-ts/warp-drive</code>. The Millwork version records the store, so the copy
@@ -966,13 +1016,22 @@ draft.billTo.isDirty // true</code></pre>
 
       <section id="legacy">
         <p class="eyebrow">WarpDrive</p>
-        <h2>Legacy Model</h2>
+        <h2>
+          Legacy Model <a class="anchor" href="#legacy" aria-label="Link to this section"></a>
+        </h2>
         <p>
           The <code>@millwork-ts/warp-drive/legacy</code> entry loads no WarpDrive code at run time.
           It gives <code>@attr</code> transforms for values, and a class form for records with
           shapes.
         </p>
-        <h3>Values on a Model: <code>@attr</code> transforms</h3>
+        <h3 id="legacy-values-on-a-model-attr-transforms">
+          Values on a Model: <code>@attr</code> transforms
+          <a
+            class="anchor"
+            href="#legacy-values-on-a-model-attr-transforms"
+            aria-label="Link to this section"
+          ></a>
+        </h3>
         <p>
           Each core codec is an app transform already, so <code>@attr('money')</code> needs no file
           in your app. The <code>@attr</code> options go to the codec.
@@ -1004,7 +1063,14 @@ export default { initialize }</code></pre>
           <code>store.push</code> does not run it, so a pushed <code>Model</code> record shows the
           raw value. For pushed data, use a schema field (<code>valueField</code>).
         </p>
-        <h3>Shapes: the class form</h3>
+        <h3 id="legacy-shapes-the-class-form">
+          Shapes: the class form
+          <a
+            class="anchor"
+            href="#legacy-shapes-the-class-form"
+            aria-label="Link to this section"
+          ></a>
+        </h3>
         <p>
           A <code>Model</code> attribute cannot hold a shape. Put the fields on a plain class with
           <code>@value</code>, <code>@shape</code> and <code>@shapeArray</code>. Make a legacy-mode
@@ -1032,7 +1098,9 @@ export const OrderSchema = withDefaults(modelSchema('order', OrderFields))</code
 
       <section id="limits">
         <p class="eyebrow">WarpDrive</p>
-        <h2>Known limits</h2>
+        <h2>
+          Known limits <a class="anchor" href="#limits" aria-label="Link to this section"></a>
+        </h2>
         <p>
           WarpDrive has some problems with nested data. Millwork works around them. Each decision
           has an ADR on GitHub.
@@ -1114,7 +1182,9 @@ export const OrderSchema = withDefaults(modelSchema('order', OrderFields))</code
 
       <section id="validation">
         <p class="eyebrow">Going further</p>
-        <h2>Validation</h2>
+        <h2>
+          Validation <a class="anchor" href="#validation" aria-label="Link to this section"></a>
+        </h2>
         <p>
           No validation runs when a record reads a field. When you want a strict check, for a form
           or for input from outside, ask for a
@@ -1134,7 +1204,10 @@ address['~standard'].validate({ city: 'Toronto' })
           The schema reads the raw wire form. A valid input gives the value, or a new standalone
           shape. A bad input gives issues and sends no <code>onInvalid</code> report.
         </p>
-        <h3>Field rules</h3>
+        <h3 id="validation-field-rules">
+          Field rules
+          <a class="anchor" href="#validation-field-rules" aria-label="Link to this section"></a>
+        </h3>
         <p>
           A field can have <code>rules</code>. Each rule has the name and the meaning of a JSON
           Schema keyword. The rules are <code>minLength</code>, <code>maxLength</code>,
@@ -1159,7 +1232,9 @@ shapeSchema(Address)['~standard'].validate({ zip: '123', items: [] })
 
       <section id="own-codec">
         <p class="eyebrow">Going further</p>
-        <h2>Write a codec</h2>
+        <h2>
+          Write a codec <a class="anchor" href="#own-codec" aria-label="Link to this section"></a>
+        </h2>
         <p>
           Use <code>defineCodec</code>. Write <code>parse</code> and <code>format</code>.
           <code>defineCodec</code> gives <code>hydrate</code> and <code>serialize</code> with three
@@ -1198,7 +1273,9 @@ registerCodecs({ temperature })
 
       <section id="agents">
         <p class="eyebrow">Going further</p>
-        <h2>For AI agents</h2>
+        <h2>
+          For AI agents <a class="anchor" href="#agents" aria-label="Link to this section"></a>
+        </h2>
         <p>
           <a href="../llms.txt">llms.txt</a> has the rules for AI coding agents that write Millwork
           code, and for <a href="../codegen/">codegen</a>.
@@ -1249,6 +1326,21 @@ registerCodecs({ temperature })
 </footer>
     <!-- /workbench-footer -->
 
+    <script>
+      // A copy button on each code sample (BRAND.md section 12).
+      for (const pre of document.querySelectorAll('main pre')) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'copy'
+        button.textContent = 'Copy'
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(pre.querySelector('code').textContent)
+          button.textContent = 'Copied'
+          setTimeout(() => (button.textContent = 'Copy'), 1500)
+        })
+        pre.append(button)
+      }
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>

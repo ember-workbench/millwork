@@ -5,6 +5,8 @@ page `docs/prd/2026-12-01-millwork-plan/index.html`. The research is in
 [docs/research.md](docs/research.md). Design decisions are ADR pages in `docs/adr/`.
 `docs/index.html` is the knowledge base of these pages (see "Plans and decisions").
 
+Read https://ember-workbench.dev/BRAND.md before a change to the site, the guide or a demo.
+
 ## The gate
 
 Run all of these before you say that a change is done:
