@@ -130,13 +130,20 @@ A group can have data that the form does not show, or a checkbox that is off. Wh
 the other fields of such a group, it keeps that data. It becomes `null` only when the contract
 refuses it with the empty values.
 
-A form can thus leave out a value that a person cleared. An optional `integer` that cannot be
+**What `@onSubmit` gets from a form with no such group.** It gets the object of the model. A cleared
+text is `''`, a cleared number or choice is `null`, and a cleared list is `[]`. When the contract
+refuses that value, `@onSubmit` gets a copy of the model with `null` in its place. When the
+contract refuses `null` too, the value is **left out**. When the contract also requires the value,
+the form shows an error. The other values stay as they are in the model. When another form of the
+file has a group that can be empty, the table is for this form too.
+
+Each form can thus leave out a value that a person cleared. An optional `integer` that cannot be
 `null` is an example, or an optional address that needs its city. The reason is always that the
 contract has no way to say "empty". With a `PUT`, the value is gone. **With a `PATCH`, the server
 keeps the old value, and the form says that it saved.** To clear such a value with a `PATCH`,
 permit `null` in the contract.
 
-Know these points before you use such a form:
+Know these points before you use a form with a group that can be empty:
 
 - `@onSubmit` gets a copy. `@didSubmit` and the `save()` of a model get the object in `@model`,
   with the empty groups in it. Send only what `@onSubmit` gets.
@@ -145,6 +152,20 @@ Know these points before you use such a form:
   group with no value stops the render.
 - The form shows the default of a field in a new group. When a person changes nothing in the group,
   that default is not in the JSON.
+
+**Rules of a value.** A text or a number can have more than one schema: behind a `$ref`, in an
+`allOf`, or in an `anyOf` or a `oneOf` next to `null`, as FastAPI writes an optional value. All of
+them count. The form and its control have the strictest of each rule, and the form accepts `null`
+when the contract accepts it.
+
+- The rules next to a `$ref` count in OpenAPI 3.1 and in JSON Schema 2020-12. They do not count in
+  OpenAPI 3.0 and in draft-07. In OpenAPI, `nullable: true` next to a `$ref` always counts.
+- When no value can pass all the schemas, the form has no field for the value.
+- A form does not check `not`, `if`, `uniqueItems`, `contains`, `prefixItems`, an `anyOf` with more
+  than one option for a value, a `format` that its validator does not know, and a `pattern` that
+  JavaScript cannot read. Codegen gives a warning for such a rule of a value with more than one
+  schema. It gives no warning when the rule is in the only schema of the value.
+- A `$ref` that leads only to itself stops the run with an error.
 
 **Allowed values.** `enum` and `const` can have text, numbers and booleans, with or without a
 `type`, and also behind a `$ref`. The JSON has the value of the contract with its type: `1` stays
@@ -156,7 +177,7 @@ the number `1`.
   but one that the server has stays.
 - `const: true` is a checkbox that must be on, because a form does not say "yes" for a person.
 
-Codegen gives a warning for each property that a form cannot show, and for a schema with logic
+Codegen also gives a warning for each property that a form cannot show, and for a schema with logic
 that does not accept the `null` of the contract. Examples are a list of text, an `enum` with an
 object in it, and an optional object with the name `constructor`.
 

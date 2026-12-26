@@ -3,6 +3,7 @@
 import is from '@sindresorhus/is'
 
 import type { Source } from '../ir.js'
+import { plainSchema } from './form-facts.js'
 import { SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_ONE } from './keywords.js'
 import { rulesOf, type Located, type Schema } from './schema.js'
 
@@ -10,6 +11,8 @@ import { rulesOf, type Located, type Schema } from './schema.js'
 export interface SchemaReader {
   /** The schema as the dialect sees it. */
   view(schema: Schema): Schema
+  /** The schema with the rules that count: in OpenAPI 3.0, a schema with a `$ref` has none. */
+  ruled(schema: Schema): Schema
   /** Follows a `$ref`. */
   resolve(ref: string, at: Source): Located
 }
@@ -61,8 +64,15 @@ function inlineKeyword(
 ): unknown {
   const one = (child: unknown) =>
     is.plainObject(child) ? inlineSchema(reader, child as Schema, at, open) : child
+  // A property has a control, so its schema says all the rules of a plain value in one place.
+  const property = (child: unknown) => {
+    const inlined = one(child)
+    if (!is.plainObject(child) || !is.plainObject(inlined)) return inlined
+    return plainSchema(reader, { schema: child as Schema, source: at }, inlined as Schema)
+  }
   if (MAPS.has(keyword) && is.plainObject(value)) {
-    const entries = Object.entries(value).map(([name, child]) => [name, one(child)] as const)
+    const read = keyword === 'properties' ? property : one
+    const entries = Object.entries(value).map(([name, child]) => [name, read(child)] as const)
     return Object.fromEntries(entries.filter(([, child]) => !is.undefined(child)))
   }
   if (LISTS.has(keyword) && is.array(value)) {

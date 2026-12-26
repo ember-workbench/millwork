@@ -1,0 +1,56 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Profiles", "version": "1.0.0" },
+  "paths": {
+    "/profiles": {
+      "post": {
+        "operationId": "createProfile",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/NewProfile" } }
+          }
+        },
+        "responses": { "201": { "description": "Created" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Handle": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-z0-9_]+$" },
+      "Tens": { "type": "integer", "minimum": 0, "multipleOf": 10 },
+      "Country": { "type": ["string", "null"], "pattern": "^[A-Z]{2}$" },
+      "NewProfile": {
+        "title": "NewProfile",
+        "type": "object",
+        "required": ["handle", "country"],
+        "properties": {
+          "handle": { "$ref": "#/components/schemas/Handle" },
+          "country": { "$ref": "#/components/schemas/Country" },
+          "nickname": {
+            "anyOf": [{ "type": "string", "minLength": 2, "maxLength": 30 }, { "type": "null" }],
+            "title": "Nickname"
+          },
+          "age": {
+            "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 130 }, { "type": "null" }],
+            "title": "Age"
+          },
+          "born": {
+            "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }],
+            "title": "Born"
+          },
+          "quota": { "allOf": [{ "$ref": "#/components/schemas/Tens" }, { "maximum": 50 }] },
+          "seats": { "type": "integer", "minimum": 1 },
+          "newsletter": { "type": "boolean" }
+        },
+        "if": { "properties": { "newsletter": { "const": true } }, "required": ["newsletter"] },
+        "then": {
+          "properties": {
+            "perMonth": {
+              "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 100 }, { "type": "null" }]
+            }
+          }
+        }
+      }
+    }
+  }
+}

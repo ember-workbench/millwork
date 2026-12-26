@@ -1,0 +1,6 @@
+{
+  "source": { "path": "api/profile.openapi.json" },
+  "out": "app/generated-profile",
+  "decorators": "legacy",
+  "targets": ["formwright-forms"]
+}

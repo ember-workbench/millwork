@@ -167,7 +167,7 @@ describe('a group that can be null', () => {
     expect(constantOf(text, 'aSchema')).toContain(
       'items: addressSchema, minItems: 1, maxItems: 3 }',
     )
-    expect(text).toContain('groupedSchema<AFormModel>')
+    expect(text).toContain('clearedSchema<AFormModel>')
   })
 
   test('a union: each branch accepts null, so <SchemaFields> still shows the branches', async () => {

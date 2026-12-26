@@ -1,10 +1,12 @@
-// What only a form needs to know of a property: if the contract accepts `null`, and the allowed
-// values. The facts can be behind a `$ref`, in an `allOf` or in the option of an `anyOf`.
+// What only a form needs to know of a property: if the contract accepts `null`, the allowed values
+// and the rules. The facts can be behind a `$ref`, in an `allOf` or in the option of an `anyOf`.
 import is from '@sindresorhus/is'
 
+import { FULL_FORMATS } from '../codecs.js'
 import type { Allowed, FormFacts, Rules } from '../ir.js'
-import type { SchemaReader } from './inline.js'
-import { rulesOf, type Located, type Schema } from './schema.js'
+import { choicesIn, mergedRules } from './form-rules.js'
+import { inlineSchema, type SchemaReader } from './inline.js'
+import { RULE_KEYS, rulesOf, type Located, type Schema } from './schema.js'
 
 /** The schemas that the walk is in. A schema that holds itself stops there. */
 type Open = readonly Schema[]
@@ -31,19 +33,34 @@ function ownVerdicts(schema: Schema): boolean[] {
   ]
 }
 
+/** `true` for a schema with properties: with no `type`, it still means an object, and not `null`. */
+const isObject = (reader: SchemaReader, at: Located) =>
+  appliedTo(reader, at).some(({ schema }) => is.plainObject(schema['properties']))
+
+/** What the options of a schema say of `null`. A `oneOf` needs one option, and not two. */
+function optionVerdict(reader: SchemaReader, at: Located, open: Open): boolean | undefined {
+  const options = optionsOf(at.schema).map(schema => ({ schema, source: at.source }))
+  if (options.length === 0) return undefined
+  const verdicts = options.map(
+    option => nullVerdict(reader, option, open) ?? (isObject(reader, option) ? false : undefined),
+  )
+  const accepted = verdicts.filter(verdict => verdict !== false)
+  if (accepted.length === 0 || ('oneOf' in at.schema && accepted.length > 1)) return false
+  return accepted.includes(true) || undefined
+}
+
 /** `true` or `false` when a schema accepts or refuses `null`, or `undefined` when it does not say. */
 function nullVerdict(reader: SchemaReader, at: Located, open: Open): boolean | undefined {
-  const schema = reader.view(at.schema)
+  const schema = reader.ruled(at.schema)
   if (schema['nullable'] === true) return true
   if (open.includes(at.schema)) return undefined
   const verdictOf = (part: Located) => nullVerdict(reader, part, [...open, at.schema])
   const here = (part: Schema): Located => ({ schema: part, source: at.source })
-  const options = optionsOf(schema)
   const verdicts = [
     ...ownVerdicts(schema),
-    ...targetOf(reader, { schema, source: at.source }).map(verdictOf),
+    ...targetOf(reader, here(schema)).map(verdictOf),
     ...list(schema['allOf']).map(part => verdictOf(here(part))),
-    ...(options.length > 0 ? [options.some(option => verdictOf(here(option)) === true)] : []),
+    optionVerdict(reader, here(schema), [...open, at.schema]),
   ].filter(verdict => !is.undefined(verdict))
   return verdicts.length > 0 ? verdicts.every(Boolean) : undefined
 }
@@ -51,7 +68,7 @@ function nullVerdict(reader: SchemaReader, at: Located, open: Open): boolean | u
 /** The schemas that all apply to a value, less the `null` option of an `anyOf`. */
 function appliedTo(reader: SchemaReader, at: Located, open: Open = []): Located[] {
   if (open.includes(at.schema)) return []
-  const schema = reader.view(at.schema)
+  const schema = reader.ruled(at.schema)
   const real = optionsOf(schema).filter(option => option['type'] !== 'null')
   const parts = [...list(schema['allOf']), ...(real.length === 1 ? real : [])]
   const next = [
@@ -136,8 +153,12 @@ function allowedBy(schemas: readonly Located[]): Allowed | undefined {
   const first = constant ?? all.find(schema => is.array(schema['enum']))
   if (!first) return undefined
   const values: readonly unknown[] = constant ? [constant['const']] : list(first['enum'])
-  const accepted = values.filter(value =>
-    all.every(schema => accepts(schema, value) && isInLimits(rulesOf(schema), value)),
+  // A person who picks an empty text must not get "no value" for it.
+  const isBlankRefused = all.length > 1 && all.some(({ format }) => FULL_FORMATS.has(format))
+  const accepted = values.filter(
+    value =>
+      !(value === '' && isBlankRefused) &&
+      all.every(schema => accepts(schema, value) && isInLimits(rulesOf(schema), value)),
   )
   return {
     values: [...new Set(accepted)],
@@ -153,15 +174,16 @@ function itemsOf(schemas: readonly Located[]): Located[] {
     .map(({ schema, source }) => ({ schema: schema['items'] as Schema, source }))
 }
 
-/** The limits of the length of a list with these schemas: the strictest ones. */
-function limitsOf(schemas: readonly Located[]): FormFacts['limits'] {
-  const rules = schemas.map(({ schema }) => rulesOf(schema))
-  const least = rules.map(({ minItems }) => minItems).filter(is.number)
-  const most = rules.map(({ maxItems }) => maxItems).filter(is.number)
-  return {
-    ...(least.length > 0 ? { minItems: Math.max(...least) } : {}),
-    ...(most.length > 0 ? { maxItems: Math.min(...most) } : {}),
-  }
+/** The rules of a value with more than one schema. */
+function mergedOf(value: readonly Located[], items: readonly Located[]): Pick<FormFacts, 'merged'> {
+  const schemas = value.map(({ schema }) => schema)
+  if (schemas.length < 2 && items.length < 2) return {}
+  const merged = mergedRules(schemas)
+  if (items.length === 0) return { merged }
+  // The options of a list have the allowed values of its items, and no other rule of an item.
+  const { formats, unchecked } = mergedRules(items.map(({ schema }) => schema))
+  const lost = [...formats.map(format => `format: ${format}`), ...unchecked]
+  return { merged: { ...merged, unchecked: [...new Set([...merged.unchecked, ...lost])] } }
 }
 
 /** What a form needs to know of the property with a schema. */
@@ -174,6 +196,56 @@ export function formFacts(reader: SchemaReader, property: Located): FormFacts {
     nullable: nullVerdict(reader, property, []) ?? false,
     ...(allowed ? { allowed } : {}),
     ...(allowedItems ? { allowedItems } : {}),
-    limits: limitsOf(schemas),
+    ...mergedOf(schemas, allowedItems ? items : []),
   }
+}
+
+// ---- a value in a part with logic ----------------------------------------------------
+
+/** The keywords of a plain value that `plainSchema` writes again. */
+const isValueKeyword = (keyword: string) =>
+  ['type', 'format', 'enum', 'const', 'allOf', 'anyOf', 'oneOf', ...RULE_KEYS].includes(keyword)
+
+/** `true` when a schema has each keyword of another one, with the same value. */
+const hasAll = (schema: Schema, other: Schema) =>
+  Object.entries(other).every(([name, item]) => isSame(schema[name], item))
+
+/** The keywords of one schema that have no strictest value: they stay as they are. */
+function otherRules(reader: SchemaReader, { schema, source }: Located): Schema {
+  const names = new Set(['not', 'if', 'then', 'else', ...choicesIn(schema)])
+  const rules = Object.fromEntries(Object.entries(schema).filter(([name]) => names.has(name)))
+  return inlineSchema(reader, rules, source) ?? {}
+}
+
+/**
+ * The schema of a property of a part with logic, with one schema for a plain value. `inlined` has
+ * its targets in place, but `<SchemaFields>` picks no control from an `anyOf` with `null`, and a
+ * rule next to a `$ref` is in place of the rule of the target.
+ */
+export function plainSchema(reader: SchemaReader, property: Located, inlined: Schema): Schema {
+  const schemas = appliedTo(reader, property)
+  if (schemas.length < 2) return inlined
+  const { json, rules, formats, more } = mergedRules(schemas.map(({ schema }) => schema))
+  if (!json) return inlined
+  const isNullable = nullVerdict(reader, property, []) === true
+  const allowed = allowedBy(schemas)
+  const values = allowed?.values.filter(value => value !== null)
+  const [format, ...others] = formats
+  const parts = [
+    ...more,
+    ...others.map(name => ({ format: name })),
+    ...schemas.map(schema => otherRules(reader, schema)).filter(rules => !hasAll(inlined, rules)),
+  ]
+  const value: Schema = {
+    type: isNullable ? [json, 'null'] : json,
+    ...(format ? { format } : {}),
+    ...(values ? { enum: isNullable ? [...values, null] : values } : {}),
+    ...rules,
+    ...(parts.length > 0 ? { allOf: parts } : {}),
+  }
+  const entries = Object.entries(inlined)
+  const isWhole =
+    hasAll(inlined, value) && entries.every(([name]) => name in value || !isValueKeyword(name))
+  if (isWhole) return inlined
+  return { ...Object.fromEntries(entries.filter(([name]) => !isValueKeyword(name))), ...value }
 }

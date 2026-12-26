@@ -77,6 +77,21 @@ export interface Allowed {
   readonly constant: boolean
 }
 
+/** What all the schemas of one value say of it: the strictest rule of each part. */
+export interface MergedRules {
+  /** The JSON type of a leaf, when the parts have one in common. */
+  readonly json?: Exclude<ScalarType['json'], 'unknown'>
+  readonly rules: Rules
+  /** The rules that do not fit in `rules`, such as a second `pattern`. Each one also counts. */
+  readonly more: readonly Rules[]
+  /** Each `format` that the validator of a form checks. */
+  readonly formats: readonly string[]
+  /** The rules that a form does not check, such as `not`. */
+  readonly unchecked: readonly string[]
+  /** `false` when no value can pass each part. */
+  readonly isPossible: boolean
+}
+
 /** What only a form needs to know of a field. The other targets do not read it. */
 export interface FormFacts {
   /** `true` when the contract accepts `null`, also behind a `$ref` or in an `allOf`. */
@@ -84,8 +99,11 @@ export interface FormFacts {
   readonly allowed?: Allowed
   /** The allowed values of the items of a list. */
   readonly allowedItems?: Allowed
-  /** The limits of the length of a list, also behind a `$ref` or in the option of an `anyOf`. */
-  readonly limits: Pick<Rules, 'minItems' | 'maxItems'>
+  /**
+   * The rules of a value with more than one schema: behind a `$ref`, in an `allOf`, or in the
+   * option of an `anyOf`. Not set for one schema: `rules` of the field has its rules.
+   */
+  readonly merged?: MergedRules
 }
 
 /** One field of an object. */

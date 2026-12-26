@@ -18,6 +18,30 @@ const FORMATS: Readonly<Record<string, CodecRef>> = {
   decimal: { name: 'decimal' },
 }
 
+/** The formats that a Formwright form checks, and that refuse an empty text. */
+export const FULL_FORMATS: ReadonlySet<unknown> = new Set([
+  'date',
+  'date-time',
+  'duration',
+  'email',
+  'hostname',
+  'ipv4',
+  'ipv6',
+  'relative-json-pointer',
+  'time',
+  'uri',
+  'uuid',
+])
+
+/** Each `format` that a Formwright form checks. */
+export const CHECKED_FORMATS: ReadonlySet<unknown> = new Set([
+  ...FULL_FORMATS,
+  'json-pointer',
+  'regex',
+  'uri-reference',
+  'uri-template',
+])
+
 /** The codec of a JSON Schema `string`/`integer` with a `format`, or `undefined`. */
 export function codecForFormat(type: string, format: string | undefined): CodecRef | undefined {
   if (is.undefined(format)) return undefined

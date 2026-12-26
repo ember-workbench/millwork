@@ -158,10 +158,11 @@ describe('a group from the server that a person clears', () => {
     expect(await form.submit(model)).toEqual({ a: null })
   })
 
-  test('a new list with a limit is left out', async () => {
+  test('an empty list with a limit from the server is left out', async () => {
     const days = { ...names, type: ['array', 'null'], minItems: 1 }
-    const { form, model } = await open(days, { a: [] })
-    expect(await form.submit(model)).toEqual({})
+    const { form, model } = await open(object({ days, nick: text }), { a: { nick: 'v', days: [] } })
+    form.groupOf(model, 'a')
+    expect(await form.submit(model)).toEqual({ a: { nick: 'v' } })
   })
 })
 
@@ -313,5 +314,82 @@ describe('a long list', () => {
     expect(saved.a).toHaveLength(400)
     expect(saved.a[399]).toEqual({ size: {} })
     expect(form.runs).toBeLessThanOrEqual(20)
+  })
+})
+
+describe('a form with no group: a value that a person clears', () => {
+  const days = { type: 'array', items: { enum: ['a', 'b', 'c'] }, minItems: 1 }
+  const code = { type: 'string', minLength: 2 }
+
+  test.each<[string, object, unknown, unknown]>([
+    ['a number', { type: 'integer' }, null, {}],
+    ['a text with a rule', code, '', {}],
+    ['a text with a rule that can be null', { ...code, type: ['string', 'null'] }, '', { a: null }],
+    ['a list with a limit', days, [], {}],
+    ['a list with a limit that can be null', { ...days, type: ['array', 'null'] }, [], { a: null }],
+  ])('%s', async (_, a, cleared, json) => {
+    const { form, model } = await open(a, { a: 'x', name: '' })
+    model['a'] = cleared
+    expect(await form.submit(model)).toEqual({ ...(json as Json), name: '' })
+  })
+
+  test('a required one is an error at its place', async () => {
+    const strict = object({ a: code, b: { type: 'integer' } }, { required: ['a'] })
+    const { text: source } = await forms(api({ A: strict }))
+    expect(await runtimeOf(source).submit({ a: '', b: null })).toEqual(['a'])
+  })
+
+  test('a value in a list row, and a text that makes another value required', async () => {
+    const Row = object({ count: { type: 'integer' } }, { title: 'Row' })
+    const rows = await open({ type: 'array', items: Row }, { a: [{ count: 1 }, { count: null }] })
+    expect(await rows.form.submit(rows.model)).toEqual({ a: [{ count: 1 }, {}] })
+    const { text: source } = await forms(
+      api({ A: object({ a: code, b: code }, { dependentRequired: { a: ['b'] } }) }),
+    )
+    expect(await runtimeOf(source).submit({ a: '' })).toEqual({})
+  })
+
+  test('with nothing cleared, the app gets the object of the model', async () => {
+    const { text: source } = await forms(api({ A: object({ a: { type: 'integer' } }) }))
+    const model = { a: 1, more: new Date(0) }
+    let saved: unknown
+    await runtimeOf(source).save(model, json => (saved = json))
+    expect(saved).toBe(model)
+  })
+
+  test('an item of a list with a wrong value is an error', async () => {
+    const list = { type: 'array', items: { enum: ['a', 'b'] }, minItems: 1 }
+    const { form, model } = await open(list, { a: [''] })
+    expect(await form.submit(model)).toEqual(['a.0'])
+  })
+
+  test('a long list: the validator runs a few times, not one time for each empty value', async () => {
+    const Row = object({ count: { type: 'integer' }, code }, { title: 'Row', required: ['code'] })
+    const rows = Array.from({ length: 400 }, () => ({ count: null, code: 'abc' }))
+    const { form, model } = await open({ type: 'array', items: Row }, { a: rows })
+    const saved = (await form.submit(model)) as { a: unknown[] }
+    expect(saved.a[399]).toEqual({ code: 'abc' })
+    // The model of the form has its own rows.
+    expect(rows[399]).toEqual({ count: null, code: 'abc' })
+    expect(form.runs).toBeLessThanOrEqual(6)
+  })
+
+  test('the copy has the fields of a class with @tracked, and no other object is a copy', async () => {
+    const { text: source } = await forms(api({ A: object({ a: { type: 'integer' }, name: text }) }))
+    const file = new Date(0)
+    // `@tracked` puts an accessor on the class, and not on the object.
+    const fields = Object.defineProperty({}, 'name', { get: () => 'v', enumerable: true })
+    const model = Object.assign(Object.create(fields) as Json, { a: null, file })
+    const saved: Json[] = []
+    await runtimeOf(source).save(model, json => saved.push(json as Json))
+    expect(saved).toEqual([{ name: 'v', file }])
+    expect(saved[0]?.['file']).toBe(file)
+  })
+
+  test('a type with the name of the helper', async () => {
+    const Cleared = object({ a: { type: 'integer' } })
+    const { text: source } = await forms(api({ Cleared }, { $ref: '#/components/schemas/Cleared' }))
+    expect(source).toContain('clearedSchema<ClearedFormModel>(clearedSchema2, { context: this })')
+    expect(await runtimeOf(source, 'Cleared').submit({ a: null })).toEqual({})
   })
 })

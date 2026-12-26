@@ -1,0 +1,436 @@
+// The rules of a plain value of a form: also behind a `$ref`, in an `allOf`, or next to `null`.
+import { describe, expect, test } from 'vitest'
+
+import { api, constantOf, forms, object } from './forms-helpers.js'
+
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+const orNull = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
+const Sku = { type: 'string', pattern: '^x', minLength: 2 }
+const Qty = { type: 'integer', minimum: 1, maximum: 9 }
+
+/** What a form has for the property `a`. */
+async function partsOf(a: unknown, more: Record<string, unknown> = {}, openapi = '3.1.0') {
+  const A = object({ a }, { required: ['a'] })
+  const { text, warnings } = await forms({ ...api({ A, ...more }), openapi })
+  return {
+    schema: /properties: \{ a: (.*) \}(?:, required: \['a'\])? \}$/.exec(
+      constantOf(text, 'aSchema') ?? '',
+    )?.[1],
+    field: /<f\.Field ([^>]*?)\s*\/>/.exec(text)?.[1]?.replace(/\s+/g, ' '),
+    model: /\n {2}(a\??: .*)\n/.exec(text)?.[1],
+    start: /AFormModel => \((.*)\)/.exec(text)?.[1],
+    warnings,
+    text,
+  }
+}
+
+describe('the rules of a value', () => {
+  test.each<[string, unknown, Record<string, unknown>, string]>([
+    ['anyOf with null', orNull(Qty), {}, "{ type: ['integer', 'null'], minimum: 1, maximum: 9 }"],
+    [
+      'oneOf with null',
+      { oneOf: [{ type: 'null' }, { type: 'number', multipleOf: 0.5 }] },
+      {},
+      "{ type: ['number', 'null'], multipleOf: 0.5 }",
+    ],
+    ['a named text', ref('Sku'), { Sku }, "{ type: 'string', minLength: 2, pattern: '^x' }"],
+    ['a named number', ref('Qty'), { Qty }, "{ type: 'integer', minimum: 1, maximum: 9 }"],
+    [
+      'a named value or null',
+      orNull(ref('Sku')),
+      { Sku },
+      "{ type: ['string', 'null'], minLength: 2, pattern: '^x' }",
+    ],
+    [
+      'a named value that can be null',
+      ref('N'),
+      { N: { ...Sku, type: ['string', 'null'] } },
+      "{ type: ['string', 'null'], minLength: 2, pattern: '^x' }",
+    ],
+    [
+      'a named anyOf',
+      ref('N'),
+      { N: orNull(ref('Qty')), Qty },
+      "{ type: ['integer', 'null'], minimum: 1, maximum: 9 }",
+    ],
+    [
+      'an allOf with one part',
+      { allOf: [ref('Sku')] },
+      { Sku },
+      "{ type: 'string', minLength: 2, pattern: '^x' }",
+    ],
+    [
+      'an allOf of two parts',
+      { allOf: [{ type: 'integer', minimum: 1 }, { maximum: 9 }] },
+      {},
+      "{ type: 'integer', minimum: 1, maximum: 9 }",
+    ],
+    [
+      'a name for a name',
+      ref('B'),
+      { B: ref('Qty'), Qty },
+      "{ type: 'integer', minimum: 1, maximum: 9 }",
+    ],
+    [
+      'rules next to the anyOf',
+      { ...orNull({ type: 'integer' }), minimum: 1, title: 'The title' },
+      {},
+      "{ type: ['integer', 'null'], minimum: 1, title: 'The title' }",
+    ],
+    [
+      'a type next to the anyOf',
+      { type: ['integer', 'null'], ...orNull({ minimum: 1 }) },
+      {},
+      "{ type: ['integer', 'null'], minimum: 1 }",
+    ],
+    [
+      'a named list',
+      ref('Rows'),
+      { Rows: { type: 'array', minItems: 2, items: ref('Row') }, Row: object({ b: Sku }) },
+      "{ type: 'array', items: rowSchema, minItems: 2 }",
+    ],
+    [
+      'a named boolean that can be null',
+      ref('Flag'),
+      { Flag: { type: ['boolean', 'null'] } },
+      "{ type: ['boolean', 'null'] }",
+    ],
+  ])('%s', async (_, a, more, schema) => {
+    const parts = await partsOf(a, more)
+    expect(parts.schema).toBe(schema)
+    expect(parts.warnings).toEqual([])
+  })
+
+  test('a oneOf of two options that both accept null does not accept null', async () => {
+    const Name = { type: ['string', 'null'], minLength: 2 }
+    const [one, any] = ['oneOf', 'anyOf'].map(word => ({ [word]: [ref('Name'), { type: 'null' }] }))
+    expect((await partsOf(one, { Name })).schema).toBe("{ type: 'string', minLength: 2 }")
+    expect((await partsOf(any, { Name })).schema).toBe("{ type: ['string', 'null'], minLength: 2 }")
+  })
+
+  test('a constant or null: no field, and the form accepts both', async () => {
+    const parts = await partsOf(orNull({ const: 'x' }))
+    expect(parts.schema).toBe("{ enum: ['x', null] }")
+    expect(parts.start).toBe("{ a: 'x' }")
+    expect(parts.field).toBeUndefined()
+  })
+
+  test('null of a named value: the start value, the model and the mark', async () => {
+    const parts = await partsOf(ref('N'), { N: { type: ['string', 'null'] } })
+    expect(parts.start).toBe('{ a: null }')
+    expect(parts.model).toBe('a?: string | null')
+    expect(parts.field).toBe('@for="a" @label="A"')
+  })
+
+  test('the control has the same rules', async () => {
+    const number = await partsOf(orNull({ ...Qty, multipleOf: 2 }))
+    expect(number.field).toBe(
+      '@for="a" @control="number" @min={{1}} @max={{9}} @step={{2}} @label="A"',
+    )
+    const long = await partsOf(ref('Long'), { Long: { type: 'string', maxLength: 500 } })
+    expect(long.field).toContain('@control="textarea"')
+  })
+})
+
+describe('more than one part: the strictest rule', () => {
+  const both = (...allOf: object[]) => ({ allOf })
+  test.each<[string, object, string]>([
+    [
+      'bounds',
+      both({ type: 'integer', minimum: 1, maximum: 9 }, { minimum: 3, maximum: 20 }),
+      "{ type: 'integer', minimum: 3, maximum: 9 }",
+    ],
+    [
+      'a bound and an exclusive bound',
+      both({ type: 'number', minimum: 1 }, { exclusiveMinimum: 1 }, { exclusiveMinimum: 0 }),
+      "{ type: 'number', minimum: 1, exclusiveMinimum: 1 }",
+    ],
+    [
+      'lengths',
+      both({ type: 'string', minLength: 1, maxLength: 9 }, { minLength: 3, maxLength: 5 }),
+      "{ type: 'string', minLength: 3, maxLength: 5 }",
+    ],
+    [
+      'steps',
+      both({ type: 'number', multipleOf: 0.4 }, { multipleOf: 0.6 }),
+      "{ type: 'number', multipleOf: 1.2 }",
+    ],
+    [
+      'steps of integers',
+      both({ type: 'integer', multipleOf: 4 }, { multipleOf: 6 }),
+      "{ type: 'integer', multipleOf: 12 }",
+    ],
+    [
+      'two patterns',
+      both({ type: 'string', pattern: '^x' }, { pattern: 'y$' }, { pattern: '^x' }),
+      "{ type: 'string', pattern: '^x', allOf: [{ pattern: 'y$' }] }",
+    ],
+    [
+      'number and integer',
+      both({ type: 'number' }, { type: 'integer', minimum: 1 }),
+      "{ type: 'integer', minimum: 1 }",
+    ],
+    [
+      'a format in one part',
+      both({ type: 'string', maxLength: 9 }, { format: 'date' }),
+      "{ type: 'string', format: 'date', maxLength: 9 }",
+    ],
+    [
+      'two formats',
+      both({ type: 'string', format: 'uri' }, { format: 'email' }),
+      "{ type: 'string', format: 'uri', allOf: [{ format: 'email' }] }",
+    ],
+    [
+      'a list and a bound',
+      both({ type: 'integer', enum: [1, 2, 3] }, { minimum: 2 }),
+      '{ enum: [2, 3] }',
+    ],
+  ])('%s', async (_, a, schema) => {
+    const parts = await partsOf(a)
+    expect(parts.schema).toBe(schema)
+    expect(parts.warnings).toEqual([])
+  })
+
+  test('the boolean flags of OpenAPI 3.0 count in their own part', async () => {
+    const Low = { type: 'number', minimum: 5, exclusiveMinimum: true }
+    const parts = await partsOf(both(ref('Low'), { minimum: 1, maximum: 9 }), { Low }, '3.0.3')
+    expect(parts.schema).toBe("{ type: 'number', minimum: 1, maximum: 9, exclusiveMinimum: 5 }")
+  })
+
+  test.each<[string, object]>([
+    ['bounds', both({ type: 'integer', minimum: 5 }, { maximum: 1 })],
+    ['an exclusive bound', both({ type: 'number', minimum: 5 }, { exclusiveMaximum: 5 })],
+    ['no integer in the range', both({ type: 'integer', minimum: 1.2 }, { maximum: 1.8 })],
+    ['no step in the range', both({ type: 'integer', multipleOf: 7 }, { minimum: 8, maximum: 13 })],
+    ['lengths', both({ type: 'string', minLength: 5 }, { maxLength: 1 })],
+    ['types', both({ type: 'string' }, { type: 'integer' })],
+    ['a list with no value', both({ enum: [1, 2] }, { minimum: 5 })],
+    ['a constant', both({ const: 'x' }, { minLength: 2 })],
+    ['a constant next to a $ref', { ...ref('Sku'), const: 'y' }],
+  ])('two parts that no value can pass (%s): no field, and the warning', async (_, a) => {
+    const { text, warnings } = await partsOf(a, { Sku })
+    expect(text).not.toContain('@for="a"')
+    expect(warnings).toEqual([
+      'A: the form has no field for "a"; give one in the block of the form',
+    ])
+  })
+
+  test('one schema that no value can pass stays as it is', async () => {
+    const parts = await partsOf({ type: 'integer', minimum: 5, maximum: 1 })
+    expect(parts.schema).toBe("{ type: 'integer', minimum: 5, maximum: 1 }")
+    expect(parts.warnings).toEqual([])
+  })
+})
+
+describe('the keywords next to a $ref', () => {
+  const a = { ...ref('Sku'), minLength: 5, title: 'The title' }
+
+  test('OpenAPI 3.1: they count', async () => {
+    expect((await partsOf(a, { Sku })).schema).toBe(
+      "{ type: 'string', minLength: 5, pattern: '^x', title: 'The title' }",
+    )
+  })
+
+  test('OpenAPI 3.0: they do not count, but the text and `nullable` do', async () => {
+    const parts = await partsOf({ ...a, nullable: true }, { Sku }, '3.0.3')
+    expect(parts.schema).toBe(
+      "{ type: ['string', 'null'], minLength: 2, pattern: '^x', title: 'The title' }",
+    )
+    const integer = "{ type: 'integer', minimum: 1, maximum: 9 }"
+    for (const more of [{ enum: [1] }, { const: 1 }, { type: 'string', enum: ['a'] }]) {
+      const parts = await partsOf(ref('N'), { N: { ...ref('Qty'), ...more }, Qty }, '3.0.3')
+      expect(parts.schema).toBe(integer)
+      expect((await partsOf({ ...ref('Qty'), ...more }, { Qty }, '3.0.3')).schema).toBe(integer)
+    }
+  })
+
+  test('draft-07: they do not count', async () => {
+    const document = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      ...object({ a: { $ref: '#/definitions/Sku', minLength: 5 } }),
+      definitions: { Sku },
+    }
+    const { text } = await forms(document, { source: { path: 'a.schema.json' } })
+    expect(constantOf(text, 'aSchema')).toContain(
+      "a: { type: 'string', minLength: 2, pattern: '^x' }",
+    )
+  })
+})
+
+describe('a value in a part with logic', () => {
+  /** The schema of `a` that `<SchemaFields>` gets. */
+  async function logicOf(a: unknown, more: Record<string, unknown> = {}, openapi = '3.1.0') {
+    const then = { properties: { a } }
+    const A = object({ on: { type: 'boolean' } }, { if: { required: ['on'] }, then })
+    const { text } = await forms({ ...api({ A, ...more }), openapi })
+    const logic = new Function(`return ${constantOf(text, 'aLogic')}`)()
+    return logic.allOf[0].then.properties.a
+  }
+
+  test.each<[string, unknown, object]>([
+    ['a named one', ref('Sku'), Sku],
+    [
+      'one that can be null has a type, so it gets its control',
+      { ...orNull(ref('Qty')), title: 'T' },
+      { ...Qty, title: 'T', type: ['integer', 'null'] },
+    ],
+    [
+      'the strictest rule next to a $ref',
+      { ...ref('Qty'), minimum: 0, maximum: 5 },
+      { type: 'integer', minimum: 1, maximum: 5 },
+    ],
+    [
+      'a rule with no strictest value stays',
+      { ...ref('Qty'), not: { const: 3 }, minimum: 0 },
+      { ...Qty, not: { const: 3 } },
+    ],
+    [
+      'two rules with no strictest value',
+      { allOf: [{ ...Qty, not: { const: 3 } }, { not: { const: 4 } }] },
+      { ...Qty, allOf: [{ not: { const: 3 } }, { not: { const: 4 } }] },
+    ],
+    [
+      'a choice',
+      orNull({ type: 'string', enum: ['a', 'b'] }),
+      { type: ['string', 'null'], enum: ['a', 'b', null] },
+    ],
+  ])('%s', async (_, a, schema) => {
+    expect(await logicOf(a, { Sku, Qty })).toEqual(schema)
+  })
+
+  test('OpenAPI 3.0: `nullable` next to a $ref counts, and a rule does not', async () => {
+    const a = { ...ref('Qty'), nullable: true, minimum: 5 }
+    expect(await logicOf(a, { Qty }, '3.0.3')).toEqual({ ...Qty, type: ['integer', 'null'] })
+  })
+})
+
+describe('a value with a codec', () => {
+  test('a named date, with null', async () => {
+    const parts = await partsOf(ref('Day'), { Day: { type: ['string', 'null'], format: 'date' } })
+    expect(parts.schema).toBe("{ type: ['string', 'null'], format: 'date' }")
+    expect(parts.field).toBe('@for="a" @control="date" @label="A"')
+  })
+
+  test('a named text with a codec mark keeps its rules', async () => {
+    const Price = { type: 'string', pattern: '^[0-9.]+$', 'x-millwork': 'codec:decimal' }
+    const parts = await partsOf(orNull(ref('Price')), { Price })
+    expect(parts.schema).toBe("{ type: ['string', 'null'], pattern: '^[0-9.]+$' }")
+  })
+
+  test('money behind the same shapes stays money', async () => {
+    const Money = object({ amount: { type: 'integer' }, currency: { type: 'string' } })
+    for (const a of [ref('Money'), orNull(ref('Money')), { allOf: [ref('Money')] }]) {
+      expect((await partsOf(a, { Money })).text).toContain('<f2.Field @for="amount"')
+    }
+  })
+})
+
+describe('a rule that a form cannot check', () => {
+  test.each<[string, object, string]>([
+    ['a format', { type: 'string', format: 'idn-hostname' }, '"format: idn-hostname"'],
+    ['not', { type: 'string', not: { const: 'x' } }, '"not"'],
+    ['both', { type: 'string', format: 'iri', not: {} }, '"format: iri" and "not"'],
+    ['a list', { type: 'array', items: object({ b: Sku }), uniqueItems: true }, '"uniqueItems"'],
+  ])('%s behind a $ref gives a warning', async (_, N, rules) => {
+    const { warnings } = await partsOf(ref('N'), { N })
+    expect(warnings).toEqual([`A: the form does not check ${rules} of "a"`])
+  })
+
+  test('a pattern that JavaScript cannot read gives a warning, and does not stop the form', async () => {
+    const parts = await partsOf(orNull({ type: 'string', pattern: '(?i)^x', minLength: 2 }))
+    expect(parts.schema).toBe("{ type: ['string', 'null'], minLength: 2 }")
+    expect(parts.warnings).toEqual(['A: the form does not check "pattern" of "a"'])
+  })
+
+  test('a choice in one part, and a format in another: each option passes, or has its error', async () => {
+    const parts = await partsOf({ allOf: [{ enum: ['', 'x', '2026-01-31'] }, { format: 'date' }] })
+    expect(parts.schema).toBe("{ enum: ['x', '2026-01-31'], allOf: [{ format: 'date' }] }")
+  })
+
+  test('a format that the validator knows is in the schema', async () => {
+    const parts = await partsOf(ref('Host'), { Host: { type: 'string', format: 'hostname' } })
+    expect(parts.schema).toBe("{ type: 'string', format: 'hostname' }")
+    expect(parts.warnings).toEqual([])
+  })
+
+  test('a format that is only a hint gives no warning', async () => {
+    const Id = { type: 'integer', format: 'int64' }
+    const Key = { type: 'string', format: 'password' }
+    for (const N of [Id, Key]) expect((await partsOf(ref('N'), { N })).warnings).toEqual([])
+  })
+})
+
+describe('a $ref that names itself', () => {
+  test.each<[string, Record<string, unknown>]>([
+    ['two names', { N: ref('M'), M: ref('N') }],
+    ['a list of itself', { N: { type: 'array', items: ref('N') } }],
+    ['an allOf', { N: { allOf: [ref('N')] } }],
+    ['an anyOf with null', { N: orNull(ref('N')) }],
+  ])('%s: the run stops with a clear error', async (_, more) => {
+    await expect(partsOf(ref('N'), more)).rejects.toThrow(/\$ref names itself: #\/components/)
+  })
+})
+
+describe('a form with an optional plain value', () => {
+  const one = (a: unknown, more: Record<string, unknown> = {}) =>
+    forms(api({ A: object({ a, name: { type: 'string' } }, { required: ['name'] }), ...more }))
+  const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+
+  test.each<[string, unknown]>([
+    ['a number', { type: 'integer' }],
+    ['a text with a rule', { type: 'string', minLength: 2 }],
+    ['a text with a format', { type: 'string', format: 'date' }],
+    ['a text with a format that can be null', { type: ['string', 'null'], format: 'date' }],
+    ['a named text with a rule', ref('Sku')],
+    ['a select', { type: 'string', enum: seven }],
+    ['a list with a limit', { type: 'array', items: { type: 'string', enum: seven }, minItems: 1 }],
+  ])('%s: the form can leave out a cleared value', async (_, a) => {
+    const { text } = await one(a, { Sku })
+    expect(text).toContain('validator = clearedSchema<AFormModel>(aSchema, { context: this })')
+    expect(text).toContain('@onSubmit={{this.validator.saver @onSubmit}}')
+    expect(text).toContain('@model={{@model}}')
+    expect(text).not.toContain('groupOf')
+  })
+
+  test.each<[string, unknown]>([
+    ['a text with no rule', { type: 'string' }],
+    ['a number that can be null', { type: ['integer', 'null'] }],
+    ['a checkbox', { type: 'boolean' }],
+    ['radio buttons', { type: 'string', enum: ['a', 'b'] }],
+    ['radio buttons with numbers', { enum: [1, 2] }],
+  ])('%s needs no helper', async (_, a) => {
+    const { text } = await one(a)
+    expect(text).toContain('validator = jsonSchema<AFormModel>')
+  })
+
+  test('a value that only the logic has', async () => {
+    const logic = (then: unknown) => ({
+      A: object({ on: { type: 'boolean' } }, { if: { required: ['on'] }, then }),
+    })
+    const code = { properties: { code: { type: 'string', minLength: 2 } } }
+    const constant = { properties: { code: { const: 'x' } } }
+    for (const part of [code, constant])
+      expect((await forms(api(logic(part)))).text).toContain('clearedSchema<AFormModel>')
+    expect((await forms(api(logic({ ...code, required: ['code'] })))).text).not.toContain(
+      'clearedSchema',
+    )
+  })
+
+  test('one module has one helper: the helper of a group does this too', async () => {
+    const Place = object({ city: { type: 'string' } })
+    const A = object({ count: { type: 'integer' } })
+    const B = object({ place: ref('Place') })
+    const { text } = await forms(
+      api(
+        { A, B, Place },
+        {
+          type: 'array',
+          items: { oneOf: [ref('A'), ref('B')], discriminator: { propertyName: 'kind' } },
+        },
+      ),
+    )
+    expect(text).toContain('validator = groupedSchema<AFormModel>')
+    expect(text).toContain('validator = groupedSchema<BFormModel>')
+    expect(text).not.toContain('clearedSchema')
+  })
+})

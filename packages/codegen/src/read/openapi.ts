@@ -119,7 +119,8 @@ export function readOpenApi(text: string, file: string, options: WalkerOptions =
   if (!is.string(version) || !/^3\.[01]\./.test(version)) {
     throw new ContractError('only OpenAPI 3.0 and 3.1 are supported', { file, pointer: '/openapi' })
   }
-  const reader = new OpenApiReader(document, file, options)
+  const refRules = version.startsWith('3.1.')
+  const reader = new OpenApiReader(document, file, { ...options, refRules })
   reader.readAll()
   const info = document['info'] as Schema | undefined
   return {

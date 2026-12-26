@@ -659,15 +659,15 @@ export interface ProfileFormSignature {
  * fields, or for your own buttons.
  */
 export class ProfileForm extends Component<ProfileFormSignature> {
-  validator = jsonSchema<ProfileFormModel>(profileSchema, { context: this })
+  validator = groupedSchema<ProfileFormModel>(profileSchema, { context: this })
 
   <template>
     <Form
-      @model={{@model}}
+      @model={{this.validator.open @model}}
       @name={{@name}}
       @adapter={{pojoAdapter}}
       @validator={{this.validator}}
-      @onSubmit={{@onSubmit}}
+      @onSubmit={{this.validator.saver @onSubmit}}
       @didSubmit={{@didSubmit}}
       @failedSubmit={{@failedSubmit}}
       @didNotSubmit={{@didNotSubmit}}

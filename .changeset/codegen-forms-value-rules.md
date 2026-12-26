@@ -1,0 +1,14 @@
+---
+'@millwork-ts/codegen': patch
+---
+
+The forms of `formwright-forms` have the rules of a value that has more than one schema.
+
+- The rules behind a `$ref`, in an `allOf`, and in an `anyOf` or a `oneOf` with `null` (as FastAPI writes an optional value) are in the form and in its control. They were gone with no warning. The strictest rule counts.
+- The form accepts `null` of a named text or number that can be `null`, and `null` in place of a constant that can be `null`.
+- An `allOf` of plain values gets a field, and so does a value with its `type` next to an `anyOf`.
+- In OpenAPI 3.0, a rule next to a `$ref` does not count in a form.
+- In a part with logic, a number that can be `null` gets a number control. It had a text control, and the form refused each number.
+- When a person clears an optional value and the contract refuses the empty value, `@onSubmit` gets `null` in its place, or no value. The form showed an error before.
+- Codegen gives a warning for a rule that such a form does not check.
+- For each target: a `$ref` that leads only to itself stops the run with a clear error, and not with "Maximum call stack size exceeded".

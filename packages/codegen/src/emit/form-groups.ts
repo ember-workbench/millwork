@@ -24,20 +24,30 @@ export function hasNullBranch(schema: Json): boolean {
   return isRawObject(schema) && branches.some(branch => plain(branch)['type'] === 'null')
 }
 
+/** A test of a property of the contract, and if the schema around it requires the property. */
+export type RawTest = (schema: Json, isRequired: boolean) => boolean
+
+/** `true` for an object that the contract can leave out. */
+export const isRawGroup: RawTest = (schema, isRequired) => !isRequired && isRawObject(schema)
+
 /**
- * `true` for a schema of the contract with an object that it can leave out. `<SchemaFields>`
+ * `true` when a schema of the contract has a property that a test accepts. `<SchemaFields>`
  * renders such a schema. `known` has the names of the properties that the form has already.
  */
-export function hasRawGroup(schema: unknown, known: ReadonlySet<string> = new Set()): boolean {
-  if (is.array(schema)) return schema.some(part => hasRawGroup(part, known))
+export function hasRaw(
+  schema: unknown,
+  test: RawTest,
+  known: ReadonlySet<string> = new Set(),
+): boolean {
+  if (is.array(schema)) return schema.some(part => hasRaw(part, test, known))
   const parts = plain(schema)
   const required = is.array(parts['required']) ? parts['required'] : []
   const properties = Object.entries(plain(parts['properties'])).filter(([name]) => !known.has(name))
   return (
-    properties.some(([name, child]) => isRawObject(child) && !required.includes(name)) ||
-    properties.some(([, child]) => hasRawGroup(child)) ||
-    PARTS.some(keyword => keyword in parts && hasRawGroup(parts[keyword], known)) ||
-    Object.values(plain(parts['dependentSchemas'])).some(part => hasRawGroup(part, known))
+    properties.some(([name, child]) => test(plain(child), required.includes(name))) ||
+    properties.some(([, child]) => hasRaw(child, test)) ||
+    PARTS.some(keyword => keyword in parts && hasRaw(parts[keyword], test, known)) ||
+    Object.values(plain(parts['dependentSchemas'])).some(part => hasRaw(part, test, known))
   )
 }
 

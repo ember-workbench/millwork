@@ -16,6 +16,8 @@ export interface Runtime {
   groupOf(model: unknown, name: string, make?: () => Json): Json
   /** The JSON that a submit saves, or the paths of the issues. */
   submit(model: Json, save?: () => unknown): Promise<unknown>
+  /** Saves a model with a save function of the app. */
+  save(model: Json, save: (json: unknown) => unknown): Promise<unknown>
   /** The number of runs of the validator. */
   runs: number
 }
@@ -103,11 +105,14 @@ export function runtimeOf(text: string, name = 'A'): Runtime {
     'Component',
     'get',
     'jsonSchema',
-    `${scriptOf(text)}\nreturn { validator: new ${name}Form().validator, groupOf }`,
+    `${scriptOf(text)}
+    const helper = typeof groupOf === 'undefined' ? undefined : groupOf
+    return { validator: new ${name}Form().validator, groupOf: helper }`,
   )
   const { validator, groupOf } = load(Component, (o: Json, key: string) => o[key], jsonSchema)
   return {
-    open: model => validator.open(model),
+    // A form with no group has no `open`: it gets the model as it is.
+    open: model => (text.includes('this.validator.open') ? validator.open(model) : model),
     groupOf: (model, property, make = () => ({})) => groupOf(model, property, make),
     submit: async (model, save) => {
       const { issues } = await validator['~standard'].validate(model)
@@ -119,6 +124,7 @@ export function runtimeOf(text: string, name = 'A'): Runtime {
       })(model, {})
       return saved
     },
+    save: (model, save) => validator.saver(save)(model, {}),
     get runs() {
       return runs
     },
