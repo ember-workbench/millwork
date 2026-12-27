@@ -1,0 +1,6 @@
+{
+  "source": { "path": "api/stay.openapi.json" },
+  "out": "app/generated-stay",
+  "decorators": "legacy",
+  "targets": ["formwright-forms"]
+}

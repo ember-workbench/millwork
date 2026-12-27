@@ -13,8 +13,8 @@
     "start": "vite",
     "dev": "vite",
     "typecheck": "ember-tsc --build",
-    "test": "millwork-codegen --check && millwork-codegen --check --config millwork.forms.config.json && ember-tsc --build && vite build --mode development && testem ci --port 0",
-    "codegen": "millwork-codegen && millwork-codegen --config millwork.forms.config.json"
+    "test": "millwork-codegen --check && millwork-codegen --check --config millwork.forms.config.json && millwork-codegen --check --config millwork.stay.config.json && ember-tsc --build && vite build --mode development && testem ci --port 0",
+    "codegen": "millwork-codegen && millwork-codegen --config millwork.forms.config.json && millwork-codegen --config millwork.stay.config.json"
   },
   "dependencies": {
     "@ember-formwright/ember": "^4.4.0",

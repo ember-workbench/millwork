@@ -89,6 +89,87 @@ export default defineConfig({
 - Codegen warns on `if`, `then`, `else`, `patternProperties`, `prefixItems` and `$dynamicRef`,
   and keeps the other rules of the field.
 
+## Formwright forms
+
+The opt-in target `formwright-forms` writes `forms.gts`. Give a form its model and `@onSubmit`:
+
+```gts
+import { OrderForm, orderFormModel } from 'my-app/generated/forms'
+
+const order = orderFormModel()
+
+<template><OrderForm @model={{order}} @onSubmit={{save}} /></template>
+```
+
+The model is the JSON of the request, and `@onSubmit` gets that JSON.
+
+**Groups that can be empty.** An object that the contract can leave out, or that can be `null`, is
+a group of fields that a person can leave empty. The contract can say it with `required`,
+`type: ['object', 'null']`, `nullable: true`, or `null` in a `oneOf` or an `anyOf`. The same is
+true for money and for a union.
+
+- When one field of the group has a value, the required fields of the group count.
+- The start values of a new group, and a checkbox that a person turns on and off, do not fill it.
+- A choice in such a group is a `select`, because a person cannot clear radio buttons. The fields
+  have no required mark.
+- The model can have `null` or no value for the group. The form then makes its object.
+
+**What `@onSubmit` gets from a form with such a group.** It gets a copy of the model. The form
+remembers only the groups and lists that it made itself.
+
+| Value in the form                                            | In the JSON                                                                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Not empty, also `false` and `0`                              | That value, or the form shows an error                                                                       |
+| An empty text, number, choice or list (`''`, `null`, `[]`)   | The empty value. When the contract refuses it: `null`. **Left out** when the contract refuses both           |
+| A group that the form made, with only its start values       | Left out, or `null` when the model had `null`. When the contract requires it, the form shows the errors      |
+| A group of the model, or one that a save sent, now empty     | The group with its empty values. When the contract refuses it: `null`. **Left out** when it refuses both     |
+| A checkbox that is off, but the contract accepts only `true` | `null` when the contract accepts it, or the form shows an error. In a new group that the form made: left out |
+
+These rules are the same before and after a save, and for a value that the app writes into the
+open model. When nobody changes the form and the contract accepts the model, the JSON is the JSON
+of the model.
+
+A group is empty when its fields have no value. Two things do not keep a group that the contract
+refuses with a required value empty: a checkbox that is off, and data that has no field, such as an
+`id`. But a group that is already empty when the form first shows it, and that has such data, does
+not go away: the form shows the errors.
+
+A form can thus leave out a value that a person cleared. An optional `integer` that cannot be
+`null` is an example, or an optional address that needs its city. The reason is always that the
+contract has no way to say "empty". With a `PUT`, the value is gone. **With a `PATCH`, the server
+keeps the old value, and the form says that it saved.** To clear such a value with a `PATCH`,
+permit `null` in the contract.
+
+Know these points before you use such a form:
+
+- `@onSubmit` gets a copy. `@didSubmit` and the `save()` of a model get the object in `@model`,
+  with the empty groups in it. Send only what `@onSubmit` gets.
+- The form writes the groups into the object in `@model`. Give it a copy, not a record of a store.
+- When the app gives a group new data, it must give a new object. The form cannot see a value that
+  the app writes into an object that the form made, and that a person clears again.
+- A deep copy of an open model also has the groups that the form made. In the copy, they are data.
+  A shallow copy (`{ ...model }`) keeps the same groups.
+- The model must be a plain object. In a class with `@tracked` fields, or in a `trackedObject`, a
+  group with no value stops the render.
+- The form shows the default of a field in a new group. When a person changes nothing in the group,
+  that default is not in the JSON. A new list row always has its defaults.
+
+**Allowed values.** `enum` and `const` can have text, numbers and booleans, with or without a
+`type`, and also behind a `$ref`. The JSON has the value of the contract with its type: `1` stays
+the number `1`.
+
+- A list of values is a choice. `x-enum-varnames` gives the labels. `null` in the list gives a
+  `select` that a person can clear. An array of such values is a group of checkboxes.
+- A constant has no field. The form sends it when it is required. An optional constant is not sent,
+  but one that the model has stays.
+- A constant or `null` (`Literal['x'] | None` in FastAPI) is a `select` with one option and a blank,
+  because the form does not pick one for a person.
+- `const: true` is a checkbox that must be on, because a form does not say "yes" for a person.
+
+Codegen gives a warning for each property that a form cannot show, and for a schema with logic
+that does not accept the `null` of the contract. Examples are a list of text, an `enum` with an
+object in it, and an optional object with the name `constructor`.
+
 ## Names
 
 - A path parameter that is not an identifier gets a safe name: `{order-id}` is `orderId`.

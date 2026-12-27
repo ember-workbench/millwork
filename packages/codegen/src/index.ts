@@ -14,12 +14,14 @@ export {
 export { loadConfig, run, type CliIo } from './cli.js'
 export {
   ContractError,
+  type Allowed,
   type ArrayType,
   type CodecRef,
   type Contract,
   type EnumMember,
   type EnumType,
   type Field,
+  type FormFacts,
   type NamedType,
   type ObjectHints,
   type ObjectKind,

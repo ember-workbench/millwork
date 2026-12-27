@@ -7,15 +7,25 @@ import is from '@sindresorhus/is'
 
 import {
   objectsOf,
-  type EnumType,
   type Field,
   type ObjectType,
   type ScalarType,
   type TypeRef,
   type UnionType,
 } from '../ir.js'
-import { camel, key, pascal, words } from '../names.js'
+import { camel, key, pascal } from '../names.js'
 import { enumOf, objectOf, type Context } from './context.js'
+import { allowedEdit, enumChoice, sentence, type ChoiceEdit } from './form-choices.js'
+import {
+  FILL_SOURCE,
+  GROUP_HELPERS,
+  GROUP_SOURCE,
+  hasNullBranch,
+  hasRawGroup,
+  isRawObject,
+  LIST_IN,
+  LIST_OF,
+} from './form-groups.js'
 import { attribute, Code, pretty, tag } from './pretty.js'
 import { comment, Imports, literal, module } from './source.js'
 import { ID } from './warp-drive.js'
@@ -25,9 +35,9 @@ type LeafType = 'string' | 'number' | 'integer' | 'boolean'
 
 /** How a form edits one property. `open` has no control: the app gives one in the block. */
 type Edit =
-  | { readonly kind: 'constant'; readonly value: string }
-  | { readonly kind: 'leaf'; readonly json: LeafType; readonly format?: string }
-  | { readonly kind: 'enum'; readonly of: EnumType; readonly list: boolean }
+  | { readonly kind: 'constant'; readonly value: unknown }
+  | LeafEdit
+  | ChoiceEdit
   | { readonly kind: 'money'; readonly amount: LeafType }
   | { readonly kind: 'object'; readonly of: ObjectType }
   | { readonly kind: 'list'; readonly of: ObjectType }
@@ -35,12 +45,28 @@ type Edit =
   | { readonly kind: 'schema'; readonly schema: Json }
   | { readonly kind: 'open' }
 
+/** One value with a native control. `mustBeOn` is for a checkbox that has only `true`. */
+interface LeafEdit {
+  readonly kind: 'leaf'
+  readonly json: LeafType
+  readonly format?: string
+  readonly mustBeOn?: boolean
+}
+
 /** The edits of some kinds. */
 type EditOf<K extends Edit['kind']> = Extract<Edit, { readonly kind: K }>
 /** An edit of one value, and not of an object, a list or a part with logic. */
 type PlainEdit = EditOf<'constant' | 'leaf' | 'enum' | 'money' | 'open'>
 /** An edit in a nested form or in a list. */
 type ContainerEdit = EditOf<'object' | 'list' | 'money'>
+
+/** A place in the template: the block parameter of the form there, and the indent. */
+interface Place {
+  readonly form: string
+  readonly indent: string
+  /** `true` in a group that can be empty: no field in it is always required. */
+  readonly canBeEmpty: boolean
+}
 
 /** One property of a form. */
 interface Property {
@@ -104,17 +130,6 @@ const RADIO_LIMIT = 4
 /** A longer text renders as a textarea, as in `<SchemaForm>`. */
 const INPUT_LIMIT = 200
 
-/** `startsOn` → `Starts on`. */
-function sentence(name: string): string {
-  const text = words(name).join(' ')
-  return text ? text[0]!.toUpperCase() + text.slice(1) : name
-}
-
-/** The label of an enum member. A short code (`CA`) stays as it is. */
-function choiceLabel(name: string, value: string): string {
-  return /^[A-Z]{2,3}$/.test(value) && name === pascal(value) ? value : sentence(name)
-}
-
 function labelOf(field: Field): string {
   return field.title ?? sentence(field.name)
 }
@@ -138,10 +153,14 @@ function amountOf(options: Json | undefined, schema: Json | undefined): LeafType
   return is.undefined(options?.['wire']) || options['wire'] === 'minor' ? 'integer' : undefined
 }
 
+/** The edit of a schema that `<SchemaFields>` renders. */
+const rawEdit = (schema: Json): Edit =>
+  hasNullBranch(schema) ? { kind: 'open' } : { kind: 'schema', schema }
+
 /** How a form edits a value that is not an object, an enum or a list of the contract. */
 function scalarEdit(type: ScalarType): Edit {
   const schema = type.schema as Json | undefined
-  if (schema && isCheck(schema)) return { kind: 'schema', schema }
+  if (schema && isCheck(schema)) return rawEdit(schema)
   if (type.codec?.name !== 'money') return leafEdit(type.json, type.codec?.name)
   const amount = amountOf(type.codec.options, schema)
   return amount ? { kind: 'money', amount } : { kind: 'open' }
@@ -188,25 +207,35 @@ const withText = (schema: Code, text: Json): Json =>
   is.emptyObject(text) ? (schema as unknown as Json) : { ...text, allOf: [schema] }
 
 /** The `type` keyword of a property, with `null` when the contract permits it. */
-const typed = (field: Field, type: string) => (field.nullable ? [type, 'null'] : type)
+const typed = (field: Pick<Field, 'nullable'>, type: string) =>
+  field.nullable ? [type, 'null'] : type
 
-function leafSchema(field: Field, { json, format }: EditOf<'leaf'>): Json {
+/** The rule of a checkbox that must be on. */
+function onRule(field: Field): Json {
+  return field.nullable ? { enum: [true, null] } : { const: true }
+}
+
+function leafSchema(field: Field, { json, format, mustBeOn }: LeafEdit): Json {
   return {
     type: typed(field, json),
     ...(format ? { format } : {}),
+    ...(mustBeOn ? onRule(field) : {}),
     ...field.rules,
     ...textOf(field),
   }
 }
 
-function enumSchema(field: Field, edit: EditOf<'enum'>): Json {
-  const values: unknown[] = edit.of.members.map(member => member.value)
+function enumSchema(field: Field, edit: ChoiceEdit): Json {
+  const values: unknown[] = edit.choices.map(choice => choice.value)
   if (edit.list) {
-    const items = { type: 'string', enum: values }
+    const items = {
+      ...(edit.text ? { type: 'string' } : {}),
+      enum: edit.nullItem ? [...values, null] : values,
+    }
     return { type: typed(field, 'array'), items, ...field.rules, ...textOf(field) }
   }
   return {
-    type: typed(field, 'string'),
+    ...(edit.text ? { type: typed(field, 'string') } : {}),
     enum: field.nullable ? [...values, null] : values,
     ...textOf(field),
   }
@@ -223,7 +252,7 @@ function plainSchema(field: Field, edit: PlainEdit): Json {
       return enumSchema(field, edit)
     case 'money':
       return {
-        type: 'object',
+        type: typed(field, 'object'),
         properties: { amount: { type: edit.amount }, currency: { type: 'string' } },
         required: ['amount', 'currency'],
         ...textOf(field),
@@ -238,9 +267,10 @@ function plainSchema(field: Field, edit: PlainEdit): Json {
 /** The TypeScript type of a JSON type. */
 const jsType = (json: LeafType) => (json === 'integer' ? 'number' : json)
 
-function enumModel(edit: EditOf<'enum'>): string {
-  const values = edit.of.members.map(member => literal(member.value)).join(' | ')
-  return edit.list ? `(${values})[] | null` : `${values} | null`
+function enumModel(edit: ChoiceEdit): string {
+  const values = edit.choices.map(choice => literal(choice.value)).join(' | ')
+  if (!edit.list) return `${values} | null`
+  return `(${values}${edit.nullItem ? ' | null' : ''})[] | null`
 }
 
 /** The type of a property that has no model of its own. */
@@ -260,8 +290,8 @@ function plainModel(edit: PlainEdit | EditOf<'schema'>): string {
   }
 }
 
-/** The TypeScript type of a property in the model of a form. */
-function modelType(edit: Edit): string {
+/** The TypeScript type of a nested form, a list or a union, with no `null`. */
+function partModel(edit: EditOf<'object' | 'list' | 'money' | 'union'>): string {
   switch (edit.kind) {
     case 'object':
       return modelName(edit.of)
@@ -269,15 +299,23 @@ function modelType(edit: Edit): string {
       return `${modelName(edit.of)}[]`
     case 'union':
       return edit.members.map(modelName).join(' | ')
-    default:
+    case 'money':
       return plainModel(edit)
   }
 }
 
+/** The TypeScript type of a property in the model of a form. */
+function modelType({ field, edit }: Property): string {
+  if (!isContainer(edit) && edit.kind !== 'union') return plainModel(edit)
+  return field.nullable ? `${partModel(edit)} | null` : partModel(edit)
+}
+
 /** The start value of a nested form or a list. */
-function containerStart(edit: ContainerEdit): unknown {
-  if (edit.kind === 'object') return new Code(`${factoryName(edit.of)}()`)
-  return edit.kind === 'list' ? [] : {}
+function containerStart(property: Property, edit: ContainerEdit): unknown {
+  if (edit.kind === 'list') return []
+  // The form makes the object of a group that can be empty.
+  if (isEmptyGroup(property)) return property.field.optional ? undefined : null
+  return edit.kind === 'object' ? new Code(`${factoryName(edit.of)}()`) : {}
 }
 
 /** The start value of a required property that has no default and cannot be `null`. */
@@ -333,14 +371,14 @@ const FORM_ARGS = [
 ].join('\n')
 
 /** The start of the template of a form, to its fields. */
-const TEMPLATE_START: readonly string[] = [
+const templateStart = (onSubmit: string): readonly string[] => [
   '  <template>',
   '    <Form',
   '      @model={{@model}}',
   '      @name={{@name}}',
   '      @adapter={{pojoAdapter}}',
   '      @validator={{this.validator}}',
-  '      @onSubmit={{@onSubmit}}',
+  `      @onSubmit={{${onSubmit}}}`,
   '      @didSubmit={{@didSubmit}}',
   '      @failedSubmit={{@failedSubmit}}',
   '      @didNotSubmit={{@didNotSubmit}}',
@@ -375,17 +413,24 @@ function signatureSource(object: ObjectType): string {
   ].join('\n')
 }
 
-function componentSource(object: ObjectType, schema: Code, fields: readonly string[]): string {
+/** `grouped` is for a form with a group that can be empty: it saves the JSON with no empty group. */
+function componentSource(
+  object: ObjectType,
+  schema: Code,
+  fields: readonly string[],
+  grouped: boolean,
+): string {
   const { name } = object
+  const validator = grouped ? 'groupedSchema' : 'jsonSchema'
   return [
     '/**',
     ` * A form for the JSON of ${name}. A block goes in place of the submit button: use it for more`,
     ' * fields, or for your own buttons.',
     ' */',
     `export class ${name}Form extends Component<${name}FormSignature> {`,
-    `  validator = jsonSchema<${modelName(object)}>(${schema.text}, { context: this })`,
+    `  validator = ${validator}<${modelName(object)}>(${schema.text}, { context: this })`,
     '',
-    ...TEMPLATE_START,
+    ...templateStart(grouped ? 'this.validator.saver @onSubmit' : '@onSubmit'),
     ...fields,
     ...TEMPLATE_END,
     '}',
@@ -409,9 +454,13 @@ class FormWriter {
   private readonly imports = new Imports()
   private readonly names = new Names()
   private readonly formTypes = new Map<string, FormType>()
+  /** What `hasEmpty` found for each type. */
+  private readonly empties = new Map<string, boolean>()
   /** The constant of the schema of each type, the choices of each enum and each part. */
   private readonly constants = new Map<string, string>()
   private readonly body: string[] = []
+  /** `true` while the fields of a form with a group that can be empty are written. */
+  private isGrouped = false
 
   constructor(private readonly ctx: Context) {
     // The names of the module that do not come from `constant`.
@@ -457,25 +506,52 @@ class FormWriter {
 
   private listEdit(of: TypeRef): Edit {
     const members = enumOf(this.ctx, of)
-    if (members) return { kind: 'enum', of: members, list: true }
+    if (members) return enumChoice(members, true)
     const object = of.kind === 'ref' ? this.editable(of.name) : undefined
     return object ? { kind: 'list', of: object } : { kind: 'open' }
   }
 
   /** The edit of a property that does not come from its type, or `undefined`. */
   private fixedEdit(owner: string, field: Field): Edit | undefined {
-    if (field.constant) return { kind: 'constant', value: field.constant }
+    const { type, form } = field
+    if (field.constant && !form?.nullable) return { kind: 'constant', value: field.constant }
+    const allowed = allowedEdit(
+      owner,
+      field,
+      enumOf(this.ctx, type.kind === 'array' ? type.of : type),
+    )
+    if (allowed?.kind === 'constant') return allowed
     // A path of Formwright has a dot between names, and a template cannot name each key.
     if (!/^[\w$-]+$/.test(field.name) || field.relation) return { kind: 'open' }
-    if (this.reaches(field.type, owner)) return { kind: 'open' }
-    return field.schema ? { kind: 'schema', schema: field.schema as Json } : undefined
+    if (this.reaches(type, owner)) return { kind: 'open' }
+    return field.schema ? rawEdit(field.schema as Json) : allowed
+  }
+
+  /** A property with its edit. The form reads `null` in more places than the other targets. */
+  private propertyOf(owner: string, field: Field): Property {
+    const edit = this.fixedEdit(owner, field) ?? this.typeEdit(field.type)
+    const property = this.readNull(field, edit)
+    // Each object has a value for `constructor`, so a form cannot see that this group is empty.
+    const isHidden = field.name in Object.prototype && isLooseObject(property)
+    return isHidden ? { field, edit: { kind: 'open' } } : property
+  }
+
+  private readNull(field: Field, edit: Edit): Property {
+    const { form } = field
+    if (!form || (edit.kind === 'leaf' && !form.allowed)) return { field, edit }
+    const { nullable, limits } = form
+    const isStrict = isList(edit) && (nullable || isAllowedValue(edit))
+    return {
+      field: { ...field, nullable, ...(isStrict ? { rules: { ...field.rules, ...limits } } : {}) },
+      edit,
+    }
   }
 
   private typeEdit(type: TypeRef): Edit {
     if (type.kind === 'array') return this.listEdit(type.of)
     if (type.kind === 'scalar') return scalarEdit(type)
     const target = this.ctx.contract.types.get(type.name)
-    if (target?.kind === 'enum') return { kind: 'enum', of: target, list: false }
+    if (target?.kind === 'enum') return enumChoice(target, false)
     if (target?.kind === 'union') return this.unionEdit(target)
     const object = this.editable(type.name)
     return object ? { kind: 'object', of: object } : { kind: 'open' }
@@ -488,10 +564,7 @@ class FormWriter {
     const properties = object.fields
       .filter(field => field.constant || !field.readOnly)
       .filter(field => !(entity && field.name === ID))
-      .map(field => ({
-        field,
-        edit: this.fixedEdit(object.name, field) ?? this.typeEdit(field.type),
-      }))
+      .map(field => this.propertyOf(object.name, field))
     const parts = (object.logic ?? []) as readonly Json[]
     const logic = parts.filter(part => !isCheck(part))
     const touched = new Set(logic.flatMap(touchedBy))
@@ -537,6 +610,33 @@ class FormWriter {
     return Object.values(target.members).flatMap(name => objectOf(this.ctx, name) ?? [])
   }
 
+  /** `true` when the JSON of a type can need something in place of an empty value. */
+  private hasEmpty({ object, properties, logic }: FormType): boolean {
+    const known = this.empties.get(object.name)
+    if (!is.undefined(known)) return known
+    const own = new Set(object.fields.map(field => field.name))
+    const found =
+      hasRawGroup(logic, own) ||
+      properties.some(property => canBeLeftOut(property) || this.holdsEmpty(property.edit))
+    this.empties.set(object.name, found)
+    return found
+  }
+
+  /** `true` when an object, a list or a union has a property that `hasEmpty` finds. */
+  private holdsEmpty(edit: Edit): boolean {
+    switch (edit.kind) {
+      case 'schema':
+        return hasRawGroup(edit.schema)
+      case 'object':
+      case 'list':
+        return this.hasEmpty(this.formType(edit.of))
+      case 'union':
+        return edit.members.some(member => this.hasEmpty(this.formType(member)))
+      default:
+        return false
+    }
+  }
+
   // ---- the schema --------------------------------------------------------------------
 
   /** Writes a constant one time, and gives its name. */
@@ -556,16 +656,16 @@ class FormWriter {
   private propertySchema({ field, edit }: Property): Json {
     switch (edit.kind) {
       case 'object':
-        return withText(this.objectSchema(edit.of), textOf(field))
+        return withText(this.objectSchema(edit.of, field.nullable), textOf(field))
       case 'list':
         return {
-          type: 'array',
+          type: typed(field, 'array'),
           items: this.objectSchema(edit.of),
           ...field.rules,
           ...textOf(field),
         }
       case 'union':
-        return { ...textOf(field), oneOf: this.unionSchemas(edit.of) }
+        return this.unionSchema(field, edit.of)
       case 'schema':
         return { ...edit.schema, ...textOf(field) }
       default:
@@ -573,37 +673,47 @@ class FormWriter {
     }
   }
 
-  /** The branches of a union. Each one has its title and the constant that selects it. */
-  private unionSchemas(union: UnionType): Json[] {
-    return Object.entries(union.members).map(([value, name]) => ({
+  /**
+   * A union: each branch has its title and the constant that selects it. When the union can be
+   * `null`, each branch accepts `null`: `<SchemaFields>` renders no choice with a `null` branch.
+   */
+  private unionSchema(field: Field, union: UnionType): Json {
+    const branches = Object.entries(union.members).map(([value, name]) => ({
       title: sentence(name),
-      allOf: [this.objectSchema(objectOf(this.ctx, name)!)],
+      allOf: [this.objectSchema(objectOf(this.ctx, name)!, field.nullable)],
       properties: { [union.discriminator]: { const: value } },
       required: [union.discriminator],
     }))
+    if (!field.nullable) return { ...textOf(field), oneOf: branches }
+    return { type: typed(field, 'object'), ...textOf(field), anyOf: branches }
   }
 
   /** The keywords `properties` and `required` of some properties. An open property has no rule. */
-  private shape(properties: readonly Property[]): Json {
+  private shape(properties: readonly Property[], nullable = false): Json {
     const known = properties.filter(({ edit }) => edit.kind !== 'open')
     const required = known.filter(({ field }) => !field.optional).map(({ field }) => field.name)
     return {
-      type: 'object',
+      type: typed({ nullable }, 'object'),
       properties: Object.fromEntries(known.map(p => [p.field.name, this.propertySchema(p)])),
       ...(required.length > 0 ? { required } : {}),
     }
   }
 
-  /** The schema of the logic of an object: the properties that it touches, and the logic. */
+  /** The properties that the logic of an object touches, and the logic. */
+  private logicSchema(type: FormType, nullable = false): Json {
+    const touched = type.properties.filter(({ field }) => type.touched.has(field.name))
+    return { ...this.shape(touched, nullable), allOf: type.logic }
+  }
+
+  /** The schema of the logic of an object. */
   private logicPart(type: FormType): Code | undefined {
     if (type.logic.length === 0) return undefined
     const { name } = type.object
-    const touched = type.properties.filter(({ field }) => type.touched.has(field.name))
     return this.constant(
       `${name}#logic`,
       `${camel(name)}Logic`,
       `The part of ${name} with logic: \`<SchemaFields>\` renders it.`,
-      () => ({ ...this.shape(touched), allOf: type.logic }),
+      () => this.logicSchema(type),
     )
   }
 
@@ -618,24 +728,44 @@ class FormWriter {
     )
   }
 
-  private objectSchema(object: ObjectType): Code {
+  /** The rules of an object, or the rules of an object that can be `null`. */
+  private objectSchema(object: ObjectType, nullable = false): Code {
     const type = this.formType(object)
-    return this.constant(
-      object.name,
-      `${camel(object.name)}Schema`,
-      `The rules of ${object.name}.`,
-      () => {
-        const own = type.properties.filter(p => partOf(type, p) === 'field')
-        const choices = type.properties.filter(p => partOf(type, p) === 'choice')
-        const logic = this.logicPart(type)
-        const parts = [
-          ...choices.map(p => this.choicePart(type, p)),
-          ...(logic ? [logic] : []),
-          ...type.checks,
-        ]
-        return { ...this.shape(own), ...(parts.length > 0 ? { allOf: parts } : {}) }
-      },
-    )
+    const name = camel(object.name)
+    if (!nullable) {
+      const doc = `The rules of ${object.name}.`
+      return this.constant(object.name, `${name}Schema`, doc, () => this.rules(type, false))
+    }
+    const doc = `The rules of ${object.name}, or \`null\`.`
+    const id = `${object.name}#null`
+    return this.constant(id, `${name}OrNullSchema`, doc, () => this.rules(type, true))
+  }
+
+  private rules(type: FormType, nullable: boolean): Json {
+    const own = type.properties.filter(p => partOf(type, p) === 'field')
+    const parts = nullable ? this.nullParts(type) : this.parts(type)
+    return { ...this.shape(own, nullable), ...(parts.length > 0 ? { allOf: parts } : {}) }
+  }
+
+  /** The parts of the rules of an object that are not one schema for each property. */
+  private parts(type: FormType): unknown[] {
+    const choices = type.properties.filter(p => partOf(type, p) === 'choice')
+    const logic = this.logicPart(type)
+    return [
+      ...choices.map(p => this.choicePart(type, p)),
+      ...(logic ? [logic] : []),
+      ...type.checks,
+    ]
+  }
+
+  /** The same parts for an object that can be `null`: each one accepts `null`. */
+  private nullParts(type: FormType): unknown[] {
+    const choices = type.properties.filter(p => partOf(type, p) === 'choice')
+    return [
+      ...choices.map(p => this.shape([p], true)),
+      ...(type.logic.length > 0 ? [this.logicSchema(type, true)] : []),
+      ...type.checks.map(check => ({ if: { type: 'object' }, then: check })),
+    ]
   }
 
   // ---- the model ---------------------------------------------------------------------
@@ -651,10 +781,9 @@ class FormWriter {
       if (edit.kind === 'union') edit.members.forEach(member => this.model(this.formType(member)))
     }
     const lines = type.properties.map(property => {
-      const { field, edit } = property
-      // A nested form and a list need a value to edit.
-      const mark = isContainer(edit) && partOf(type, property) === 'field' ? '' : '?'
-      return `  ${key(field.name)}${mark}: ${modelType(edit)}`
+      // A list, and a nested form that is always there, need a value to edit.
+      const mark = needsValue(type, property) ? '' : '?'
+      return `  ${key(property.field.name)}${mark}: ${modelType(property)}`
     })
     this.body.push(
       [
@@ -674,7 +803,7 @@ class FormWriter {
     const { field, edit } = property
     if (edit.kind === 'constant') return field.optional ? undefined : edit.value
     if (!isContainer(edit)) return plainStart(field, edit)
-    return partOf(type, property) === 'field' ? containerStart(edit) : undefined
+    return partOf(type, property) === 'field' ? containerStart(property, edit) : undefined
   }
 
   private factory(type: FormType): string {
@@ -684,83 +813,125 @@ class FormWriter {
       .filter(([, value]) => !is.undefined(value))
     const head = `export const ${factoryName(object)} = (): ${modelName(object)} => (`
     return [
-      `/** A new ${object.name} for a form: the defaults, and a value for each nested form and list. */`,
+      ...factoryDoc(type),
       `${head}${pretty(Object.fromEntries(values), '', head.length + 1)})`,
     ].join('\n')
   }
 
   // ---- the template ------------------------------------------------------------------
 
-  private options(type: EnumType): string {
-    const { text } = this.constant(
-      `${type.name}#options`,
-      `${camel(type.name)}Options`,
-      `The choices of ${type.name}.`,
-      () => type.members.map(({ name, value }) => ({ value, label: choiceLabel(name, value) })),
-    )
-    return text
+  private options({ name, choices, text }: ChoiceEdit): string {
+    // Two properties of one type can have the same name and other values.
+    const id = `${name}#options${text ? '' : JSON.stringify(choices)}`
+    const doc = `The choices of ${name}.`
+    return this.constant(id, `${camel(name)}Options`, doc, () => choices).text
   }
 
-  private enumControl(field: Field, edit: EditOf<'enum'>): string[] {
-    const few = edit.of.members.length <= RADIO_LIMIT && !field.nullable
+  private enumControl(field: Field, edit: ChoiceEdit, place: Place): string[] {
+    // A person cannot clear a group of radio buttons.
+    const canClear = field.nullable || place.canBeEmpty
+    const few = edit.choices.length <= RADIO_LIMIT && !canClear
     const name = edit.list ? 'checkbox-group' : few ? 'radio' : 'select'
-    return [`@control="${name}"`, `@options={{${this.options(edit.of)}}}`, '@storeKey={{true}}']
+    return [`@control="${name}"`, `@options={{${this.options(edit)}}}`, '@storeKey={{true}}']
   }
 
   /** The control of a field and the arguments of that control. */
-  private control(field: Field, edit: Edit): string[] {
-    if (edit.kind === 'enum') return this.enumControl(field, edit)
+  private control({ field, edit }: Property, place: Place): string[] {
+    if (edit.kind === 'enum') return this.enumControl(field, edit, place)
     if (edit.kind !== 'leaf') return []
     if (edit.json === 'boolean') return ['@control="checkbox"']
     return edit.json === 'string' ? textControl(field, edit.format) : numberControl(field)
   }
 
-  private fieldTag(form: string, indent: string, { field, edit }: Property): string[] {
-    // The required mark of a checkbox means "must be on", which the contract does not say.
-    const isCheckbox = edit.kind === 'leaf' && edit.json === 'boolean'
-    const isRequired = !field.optional && !field.nullable && !isCheckbox
+  private fieldTag(property: Property, place: Place): string[] {
+    const { field } = property
     return tag(
-      indent,
-      `${form}.Field`,
+      place.indent,
+      `${place.form}.Field`,
       [
         `@for="${field.name}"`,
-        ...this.control(field, edit),
+        ...this.control(property, place),
         `@label=${attribute(labelOf(field))}`,
         ...(field.description ? [`@hint=${attribute(field.description)}`] : []),
-        ...(isRequired ? ['@required={{true}}'] : []),
+        ...(isMarked(property) && !place.canBeEmpty ? ['@required={{true}}'] : []),
       ],
       '/>',
     )
   }
 
+  /** The model of a nested form. The form makes the object of a group that can be empty. */
+  private groupModel({ form, canBeEmpty }: Place, { field, edit }: Property): string {
+    if (!canBeEmpty) return `${form}.state.model.${field.name}`
+    const args =
+      edit.kind === 'object'
+        ? [factoryName(edit.of), this.objectSchema(edit.of, field.nullable).text]
+        : [this.newMoney().text, this.moneyNames().text]
+    return `groupOf ${form}.state.model "${field.name}" ${args.join(' ')}`
+  }
+
+  private moneyNames(): Code {
+    const doc = 'The names of a money value.'
+    const value = { properties: { amount: {}, currency: {} } }
+    return this.constant('#moneyNames', 'moneyNames', doc, () => value)
+  }
+
+  private newMoney(): Code {
+    const doc = 'A new money value for a form: it is empty.'
+    return this.constant('#money', 'newMoney', doc, () => new Code('() => ({})'))
+  }
+
   /** A nested form over the object of one property. */
   private nestedForm(
-    form: string,
-    indent: string,
-    field: Field,
-    content: (form: string, indent: string) => string[],
+    place: Place,
+    property: Property,
+    content: (place: Place) => string[],
   ): string[] {
-    const inner = nextForm(form)
+    const { form, indent } = place
+    const { name } = property.field
+    const canBeEmpty = place.canBeEmpty || isEmptyGroup(property)
+    const inner: Place = { form: nextForm(form), indent: `${indent}  `, canBeEmpty }
     return [
       ...tag(
         indent,
         `${form}.Form`,
         [
-          `@model={{${form}.state.model.${field.name}}}`,
-          `@name="${field.name}"`,
-          `@scope="${field.name}"`,
-          `@legend=${attribute(labelOf(field))}`,
-          `as |${inner}|`,
+          `@model={{${this.groupModel({ ...place, canBeEmpty }, property)}}}`,
+          `@name="${name}"`,
+          `@scope="${name}"`,
+          `@legend=${attribute(labelOf(property.field))}`,
+          `as |${inner.form}|`,
         ],
         '>',
       ),
-      ...content(inner, `${indent}  `),
+      ...content(inner),
       `${indent}</${form}.Form>`,
     ]
   }
 
-  private list(form: string, indent: string, field: Field, of: ObjectType): string[] {
+  /** A list. The rows of a list that can be `null` get their type from `listOf`. */
+  private list({ form, indent }: Place, field: Field, of: ObjectType): string[] {
     const item = nextForm(form)
+    if (!field.nullable) return this.rows(`${form}.List`, { form: item, indent }, field, of)
+    const list = item.replace('f', 'List')
+    return [
+      `${indent}{{#let (${this.listOf().text} ${form} "${field.name}") as |${list}|}}`,
+      ...this.rows(list, { form: item, indent: `${indent}  ` }, field, of),
+      `${indent}{{/let}}`,
+    ]
+  }
+
+  private listOf(): Code {
+    if (!this.constants.has('#listOf')) this.body.push(LIST_IN)
+    const doc = 'The `List` of a form for a list that can be `null`: it shows no row for `null`.'
+    return this.constant('#listOf', 'listOf', doc, () => new Code(LIST_OF))
+  }
+
+  private rows(
+    tagName: string,
+    { form: item, indent }: Pick<Place, 'form' | 'indent'>,
+    field: Field,
+    of: ObjectType,
+  ): string[] {
     const list = item.replace('f', 'l')
     const args = [
       `@for="${field.name}"`,
@@ -768,72 +939,78 @@ class FormWriter {
       `@add={{${factoryName(of)}}}`,
       `as |${list}|`,
     ]
+    // A person adds a row, so a row always counts.
+    const row: Place = { form: item, indent: `${indent}    `, canBeEmpty: false }
     return [
-      ...tag(indent, `${form}.List`, args, '>'),
+      ...tag(indent, tagName, args, '>'),
       `${indent}  <${list}.Item as |${item}|>`,
-      ...this.fields(this.formType(of), item, `${indent}    `),
+      ...this.fields(this.formType(of), row),
       `${indent}    <${item}.MoveUp />`,
       `${indent}    <${item}.MoveDown />`,
       `${indent}    <${item}.Remove />`,
       `${indent}  </${list}.Item>`,
       `${indent}  <${list}.Add />`,
       `${indent}  <${list}.Errors />`,
-      `${indent}</${form}.List>`,
+      `${indent}</${tagName}>`,
     ]
   }
 
-  private moneyFields(form: string, indent: string, amount: LeafType): string[] {
+  private moneyFields({ form, indent, canBeEmpty }: Place, amount: LeafType): string[] {
     const control = amount === 'string' ? '' : ' @control="number"'
+    const mark = canBeEmpty ? '' : ' @required={{true}}'
     return [
-      `${indent}<${form}.Field @for="amount"${control} @label="Amount" @required={{true}} />`,
-      `${indent}<${form}.Field @for="currency" @label="Currency" @required={{true}} />`,
+      `${indent}<${form}.Field @for="amount"${control} @label="Amount"${mark} />`,
+      `${indent}<${form}.Field @for="currency" @label="Currency"${mark} />`,
     ]
   }
 
-  private schemaFields(form: string, indent: string, schema: Code): string {
+  /** The fields of a part with logic. A form with the helpers makes the objects of the part. */
+  private schemaFields({ form, indent }: Place, { text }: Code): string {
     this.imports.value('@ember-formwright/json-schema', 'SchemaFields')
-    return `${indent}<SchemaFields @form={{${form}}} @schema={{${schema.text}}} />`
+    const schema = this.isGrouped ? `fill ${form}.state.model ${text}` : text
+    if (this.isGrouped && !this.constants.has('#fill')) {
+      this.constants.set('#fill', 'fill')
+      this.imports.value('@ember-formwright/json-schema', 'fieldsOf', 'fillContainers')
+      this.body.push(FILL_SOURCE)
+    }
+    return `${indent}<SchemaFields @form={{${form}}} @schema={{${schema}}} />`
   }
 
-  private property(type: FormType, property: Property, form: string, indent: string): string[] {
+  private property(type: FormType, property: Property, place: Place): string[] {
     const { field, edit } = property
     switch (edit.kind) {
       case 'object':
-        return this.nestedForm(form, indent, field, (inner, deeper) =>
-          this.fields(this.formType(edit.of), inner, deeper),
-        )
+        return this.nestedForm(place, property, inner => this.fields(this.formType(edit.of), inner))
       case 'money':
-        return this.nestedForm(form, indent, field, (inner, deeper) =>
-          this.moneyFields(inner, deeper, edit.amount),
-        )
+        return this.nestedForm(place, property, inner => this.moneyFields(inner, edit.amount))
       case 'list':
-        return this.list(form, indent, field, edit.of)
+        return this.list(place, field, edit.of)
       default:
-        return this.flatProperty(type, property, form, indent)
+        return this.flatProperty(type, property, place)
     }
   }
 
   /** A property with no nested form and no list. */
-  private flatProperty(type: FormType, property: Property, form: string, indent: string): string[] {
+  private flatProperty(type: FormType, property: Property, place: Place): string[] {
     switch (property.edit.kind) {
       case 'constant':
       case 'open':
         return []
       case 'union':
       case 'schema':
-        return [this.schemaFields(form, indent, this.choicePart(type, property))]
+        return [this.schemaFields(place, this.choicePart(type, property))]
       default:
-        return this.fieldTag(form, indent, property)
+        return this.fieldTag(property, place)
     }
   }
 
   /** The fields of an object. The part with logic is at the place of its first property. */
-  private fields(type: FormType, form: string, indent: string): string[] {
+  private fields(type: FormType, place: Place): string[] {
     const part = this.logicPart(type)
-    const logic = part ? [this.schemaFields(form, indent, part)] : []
+    const logic = part ? [this.schemaFields(place, part)] : []
     const first = type.properties.findIndex(p => partOf(type, p) === 'logic')
     const lines = type.properties.flatMap((property, i) => {
-      if (partOf(type, property) !== 'logic') return this.property(type, property, form, indent)
+      if (partOf(type, property) !== 'logic') return this.property(type, property, place)
       return i === first ? logic : []
     })
     return first === -1 ? [...lines, ...logic] : lines
@@ -843,8 +1020,10 @@ class FormWriter {
     const type = this.formType(object)
     this.model(type)
     const schema = this.objectSchema(object)
-    const fields = this.fields(type, 'f', '      ')
-    this.body.push(signatureSource(object), componentSource(object, schema, fields))
+    this.isGrouped = this.hasEmpty(type)
+    const fields = this.fields(type, { form: 'f', indent: '      ', canBeEmpty: false })
+    const component = componentSource(object, schema, fields, this.isGrouped)
+    this.body.push(signatureSource(object), component)
   }
 
   // ---- the module --------------------------------------------------------------------
@@ -855,18 +1034,24 @@ class FormWriter {
     for (const type of this.formTypes.values()) {
       if (!this.constants.has(`${type.object.name}#model`)) continue
       const { name } = type.object
-      const open = type.properties.filter(p => p.edit.kind === 'open').map(p => `"${p.field.name}"`)
-      if (open.length > 0) {
-        const last = open.pop()!
-        const list = open.length > 0 ? `${open.join(', ')} and ${last}` : last
-        warn(`${name}: the form has no field for ${list}; give one in the block of the form`)
-      }
+      const open = namesOf(type.properties.filter(p => p.edit.kind === 'open'))
+      if (open)
+        warn(`${name}: the form has no field for ${open}; give one in the block of the form`)
+      const strict = namesOf(type.properties.filter(refusesNull))
+      if (strict) warn(`${name}: the form does not accept null for ${strict}`)
       if (type.checks.length > 0) {
         warn(
           `${name}: the oneOf or anyOf next to its properties only validates the form; it adds no field`,
         )
       }
     }
+  }
+
+  /** Writes the helpers of a form with a group that can be empty. */
+  private groupHelpers(): void {
+    GROUP_HELPERS.forEach(name => this.names.take(name))
+    this.imports.value('@ember/object', 'get')
+    this.body.push(GROUP_SOURCE)
   }
 
   write(): string | undefined {
@@ -881,6 +1066,7 @@ class FormWriter {
     this.imports.type('@ember-formwright/ember', 'FormSignature')
     this.imports.value('@ember-formwright/json-schema', 'jsonSchema')
     this.body.push(FORM_ARGS)
+    if (inputs.some(object => this.hasEmpty(this.formType(object)))) this.groupHelpers()
     inputs.forEach(object => this.component(object))
     this.report()
     return module(this.ctx.contract.file, this.imports, this.body)
@@ -898,6 +1084,74 @@ function isContainer(edit: Edit): edit is ContainerEdit {
   return ['object', 'list', 'money'].includes(edit.kind)
 }
 
+/** `true` for a property that the contract can leave out, or that can be `null`. */
+const isLoose = (field: Field) => field.optional || field.nullable
+
+/** `true` for a nested form over an object that can be empty. */
+function isEmptyGroup({ field, edit }: Property): boolean {
+  return (edit.kind === 'object' || edit.kind === 'money') && isLoose(field)
+}
+
+/** `true` for an object that `<SchemaFields>` renders. */
+const isRendered = (edit: Edit) =>
+  edit.kind === 'union' || (edit.kind === 'schema' && isRawObject(edit.schema))
+
+/** `true` for an object that can be empty, in a nested form or in `<SchemaFields>`. */
+const isLooseObject = (property: Property) =>
+  isEmptyGroup(property) || (isRendered(property.edit) && isLoose(property.field))
+
+/** `true` for a value from a list of allowed values that the reader found for the form. */
+const isAllowedValue = (edit: Edit) =>
+  (edit.kind === 'enum' && !edit.text) || (edit.kind === 'leaf' && edit.mustBeOn === true)
+
+const isList = (edit: Edit) => edit.kind === 'list' || (edit.kind === 'enum' && edit.list)
+
+/** `true` for an object that can be empty, or for a choice or a list that a person can clear. */
+function canBeLeftOut(property: Property): boolean {
+  const { field, edit } = property
+  if (isList(edit) && field.nullable) return (field.rules?.minItems ?? 0) > 0
+  if (isAllowedValue(edit)) return field.optional && !field.nullable
+  return isLooseObject(property)
+}
+
+/** The comment of the function that makes a new model. */
+function factoryDoc({ object, properties }: FormType): string[] {
+  const text = `A new ${object.name} for a form: the defaults, and a value for each`
+  if (!properties.some(isEmptyGroup)) return [`/** ${text} nested form and list. */`]
+  return [
+    '/**',
+    ` * ${text} list and nested form,`,
+    ' * less a nested form that can be empty.',
+    ' */',
+  ]
+}
+
+/** `true` for a required schema with logic that does not accept the `null` of the contract. */
+function refusesNull({ field, edit }: Property): boolean {
+  if (edit.kind !== 'schema' || !field.nullable || field.optional) return false
+  return ![edit.schema['type']].flat().includes('null')
+}
+
+/** The names of some properties, in a sentence. */
+function namesOf(properties: readonly Property[]): string {
+  const names = properties.map(({ field }) => `"${field.name}"`)
+  const last = names.pop() ?? ''
+  return names.length > 0 ? `${names.join(', ')} and ${last}` : last
+}
+
+/** `true` when the model of a type must have a value for a property. */
+function needsValue(type: FormType, property: Property): boolean {
+  const { field, edit } = property
+  if (!isContainer(edit) || partOf(type, property) !== 'field') return false
+  return !isEmptyGroup(property) || !field.optional
+}
+
+/** `true` when a field has the required mark. On a checkbox, the mark means "must be on". */
+function isMarked({ field, edit }: Property): boolean {
+  if (field.optional || field.nullable) return false
+  return edit.kind !== 'leaf' || edit.json !== 'boolean' || edit.mustBeOn === true
+}
+
 /** The part of a form that renders a property. */
 function partOf(type: FormType, { field, edit }: Property): 'field' | 'choice' | 'logic' {
   if (type.touched.has(field.name)) return 'logic'
@@ -907,8 +1161,8 @@ function partOf(type: FormType, { field, edit }: Property): 'field' | 'choice' |
 /** `true` when the default of the contract has the type of the field. */
 function isStart(edit: Edit, value: unknown): boolean {
   if (edit.kind === 'enum') {
-    const values = edit.of.members.map(member => member.value)
-    const isMember = (item: unknown) => is.string(item) && values.includes(item)
+    const values: unknown[] = edit.choices.map(choice => choice.value)
+    const isMember = (item: unknown) => values.includes(item)
     return edit.list ? is.array(value) && value.every(isMember) : isMember(value)
   }
   if (edit.kind !== 'leaf') return false

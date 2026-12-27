@@ -4,46 +4,10 @@ import { describe, expect, test } from 'vitest'
 import { ALL_TARGETS, type Config } from '../src/config.js'
 import { generate, readContract } from '../src/generate.js'
 import type { ObjectType } from '../src/ir.js'
+import { api, forms, object } from './forms-helpers.js'
 import { fixture } from './helpers.js'
 
 const RAW = (text: string) => text
-
-/** The forms module of a contract, and the warnings of the run. */
-async function forms(document: unknown, config: Partial<Config> = {}) {
-  const warnings: string[] = []
-  const files = await generate(
-    { source: { path: 'api.json' }, targets: ['formwright-forms'], ...config },
-    {
-      read: () => (typeof document === 'string' ? document : JSON.stringify(document)),
-      warn: message => warnings.push(message),
-      format: RAW,
-    },
-  )
-  return { text: files.get('forms.gts') ?? '', files, warnings }
-}
-
-/** An OpenAPI contract with one request body. */
-function api(schemas: Record<string, unknown>, body: unknown = { $ref: '#/components/schemas/A' }) {
-  return {
-    openapi: '3.1.0',
-    info: { title: 'T' },
-    paths: {
-      '/a': {
-        post: {
-          operationId: 'createA',
-          requestBody: { content: { 'application/json': { schema: body } } },
-        },
-      },
-    },
-    components: { schemas },
-  }
-}
-
-const object = (properties: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
-  type: 'object',
-  properties,
-  ...more,
-})
 
 const components = (text: string) =>
   [...text.matchAll(/export class (\w+) extends Component/g)].map(match => match[1])
@@ -325,7 +289,7 @@ describe('each kind of property', () => {
   })
 
   test('a money amount that is a number has a number control and a number in the model', async () => {
-    const { text } = await one(money)
+    const { text } = await one(money, required)
     expect(text).toContain('a: { amount?: number | null; currency?: string | null }')
     expect(text).toContain('<f2.Field @for="amount" @control="number" @label="Amount"')
   })
@@ -382,13 +346,17 @@ describe('the names', () => {
 describe('the parts with logic', () => {
   test('a union gives one <SchemaFields>, and no field of a member', async () => {
     const { text } = await forms(fixture('forms.openapi.yaml'))
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{newBookingPayment}} />')
+    expect(text).toContain(
+      '<SchemaFields @form={{f}} @schema={{fill f.state.model newBookingPayment}} />',
+    )
     expect(text).not.toContain('@for="last4"')
   })
 
   test('the properties that an if-then names are in the part, not typed fields', async () => {
     const { text } = await forms(fixture('forms.openapi.yaml'))
-    expect(text).toContain('<SchemaFields @form={{f2}} @schema={{addressLogic}} />')
+    expect(text).toContain(
+      '<SchemaFields @form={{f2}} @schema={{fill f2.state.model addressLogic}} />',
+    )
     expect(text).toContain('@for="city"')
     expect(text).not.toContain('@for="zip"')
     expect(text).toContain('company?: unknown')
@@ -403,7 +371,7 @@ describe('the parts with logic', () => {
     })
     const B = object({ b: { type: 'string', nullable: true } }, { title: 'The B' })
     const { text } = await forms(api({ A, B }))
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aPick}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aPick}} />')
     expect(text).toContain("title: 'The B'")
     expect(text).toContain("type: ['string', 'null']")
     expect(text).not.toContain('$ref')
@@ -416,8 +384,8 @@ describe('the parts with logic', () => {
       $defs: { B: object({ b: { type: 'string' }, c: { type: 'string' } }) },
     }
     const { text, warnings } = await forms(document, { source: { path: 'a.schema.json' } })
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aOne}} />')
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aMany}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aOne}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aMany}} />')
     expect(warnings).toEqual([])
   })
 
