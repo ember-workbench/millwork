@@ -18,7 +18,9 @@ const orNull = (schema: Json) => ({ anyOf: [schema, { type: 'null' }] })
 const ordersOf = <T>(items: readonly T[]): T[][] =>
   items.length < 2
     ? [[...items]]
-    : items.flatMap((item, i) => ordersOf(items.toSpliced(i, 1)).map(rest => [item, ...rest]))
+    : items.flatMap((item, i) =>
+        ordersOf(items.filter((_, n) => n !== i)).map(rest => [item, ...rest]),
+      )
 
 /** The two kinds of contract with the same schemas. `Article` is the body, or the root. */
 const documents: Record<string, (schemas: Json) => Json> = {
