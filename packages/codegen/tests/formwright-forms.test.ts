@@ -346,13 +346,17 @@ describe('the names', () => {
 describe('the parts with logic', () => {
   test('a union gives one <SchemaFields>, and no field of a member', async () => {
     const { text } = await forms(fixture('forms.openapi.yaml'))
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{newBookingPayment}} />')
+    expect(text).toContain(
+      '<SchemaFields @form={{f}} @schema={{fill f.state.model newBookingPayment}} />',
+    )
     expect(text).not.toContain('@for="last4"')
   })
 
   test('the properties that an if-then names are in the part, not typed fields', async () => {
     const { text } = await forms(fixture('forms.openapi.yaml'))
-    expect(text).toContain('<SchemaFields @form={{f2}} @schema={{addressLogic}} />')
+    expect(text).toContain(
+      '<SchemaFields @form={{f2}} @schema={{fill f2.state.model addressLogic}} />',
+    )
     expect(text).toContain('@for="city"')
     expect(text).not.toContain('@for="zip"')
     expect(text).toContain('company?: unknown')
@@ -367,7 +371,7 @@ describe('the parts with logic', () => {
     })
     const B = object({ b: { type: 'string', nullable: true } }, { title: 'The B' })
     const { text } = await forms(api({ A, B }))
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aPick}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aPick}} />')
     expect(text).toContain("title: 'The B'")
     expect(text).toContain("type: ['string', 'null']")
     expect(text).not.toContain('$ref')
@@ -380,8 +384,8 @@ describe('the parts with logic', () => {
       $defs: { B: object({ b: { type: 'string' }, c: { type: 'string' } }) },
     }
     const { text, warnings } = await forms(document, { source: { path: 'a.schema.json' } })
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aOne}} />')
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aMany}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aOne}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aMany}} />')
     expect(warnings).toEqual([])
   })
 

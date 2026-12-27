@@ -17,6 +17,7 @@ import { camel, key, pascal } from '../names.js'
 import { enumOf, objectOf, type Context } from './context.js'
 import { allowedEdit, enumChoice, sentence, type ChoiceEdit } from './form-choices.js'
 import {
+  FILL_SOURCE,
   GROUP_HELPERS,
   GROUP_SOURCE,
   hasNullBranch,
@@ -370,10 +371,10 @@ const FORM_ARGS = [
 ].join('\n')
 
 /** The start of the template of a form, to its fields. */
-const templateStart = (model: string, onSubmit: string): readonly string[] => [
+const templateStart = (onSubmit: string): readonly string[] => [
   '  <template>',
   '    <Form',
-  `      @model={{${model}}}`,
+  '      @model={{@model}}',
   '      @name={{@name}}',
   '      @adapter={{pojoAdapter}}',
   '      @validator={{this.validator}}',
@@ -429,9 +430,7 @@ function componentSource(
     `export class ${name}Form extends Component<${name}FormSignature> {`,
     `  validator = ${validator}<${modelName(object)}>(${schema.text}, { context: this })`,
     '',
-    ...(grouped
-      ? templateStart('this.validator.open @model', 'this.validator.saver @onSubmit')
-      : templateStart('@model', '@onSubmit')),
+    ...templateStart(grouped ? 'this.validator.saver @onSubmit' : '@onSubmit'),
     ...fields,
     ...TEMPLATE_END,
     '}',
@@ -460,6 +459,8 @@ class FormWriter {
   /** The constant of the schema of each type, the choices of each enum and each part. */
   private readonly constants = new Map<string, string>()
   private readonly body: string[] = []
+  /** `true` while the fields of a form with a group that can be empty are written. */
+  private isGrouped = false
 
   constructor(private readonly ctx: Context) {
     // The names of the module that do not come from `constant`.
@@ -512,8 +513,8 @@ class FormWriter {
 
   /** The edit of a property that does not come from its type, or `undefined`. */
   private fixedEdit(owner: string, field: Field): Edit | undefined {
-    if (field.constant) return { kind: 'constant', value: field.constant }
-    const { type } = field
+    const { type, form } = field
+    if (field.constant && !form?.nullable) return { kind: 'constant', value: field.constant }
     const allowed = allowedEdit(
       owner,
       field,
@@ -861,8 +862,17 @@ class FormWriter {
   /** The model of a nested form. The form makes the object of a group that can be empty. */
   private groupModel({ form, canBeEmpty }: Place, { field, edit }: Property): string {
     if (!canBeEmpty) return `${form}.state.model.${field.name}`
-    const make = edit.kind === 'object' ? factoryName(edit.of) : this.newMoney().text
-    return `groupOf ${form}.state.model "${field.name}" ${make}`
+    const args =
+      edit.kind === 'object'
+        ? [factoryName(edit.of), this.objectSchema(edit.of, field.nullable).text]
+        : [this.newMoney().text, this.moneyNames().text]
+    return `groupOf ${form}.state.model "${field.name}" ${args.join(' ')}`
+  }
+
+  private moneyNames(): Code {
+    const doc = 'The names of a money value.'
+    const value = { properties: { amount: {}, currency: {} } }
+    return this.constant('#moneyNames', 'moneyNames', doc, () => value)
   }
 
   private newMoney(): Code {
@@ -954,9 +964,16 @@ class FormWriter {
     ]
   }
 
-  private schemaFields({ form, indent }: Place, schema: Code): string {
+  /** The fields of a part with logic. A form with the helpers makes the objects of the part. */
+  private schemaFields({ form, indent }: Place, { text }: Code): string {
     this.imports.value('@ember-formwright/json-schema', 'SchemaFields')
-    return `${indent}<SchemaFields @form={{${form}}} @schema={{${schema.text}}} />`
+    const schema = this.isGrouped ? `fill ${form}.state.model ${text}` : text
+    if (this.isGrouped && !this.constants.has('#fill')) {
+      this.constants.set('#fill', 'fill')
+      this.imports.value('@ember-formwright/json-schema', 'fieldsOf', 'fillContainers')
+      this.body.push(FILL_SOURCE)
+    }
+    return `${indent}<SchemaFields @form={{${form}}} @schema={{${schema}}} />`
   }
 
   private property(type: FormType, property: Property, place: Place): string[] {
@@ -1003,9 +1020,10 @@ class FormWriter {
     const type = this.formType(object)
     this.model(type)
     const schema = this.objectSchema(object)
+    this.isGrouped = this.hasEmpty(type)
     const fields = this.fields(type, { form: 'f', indent: '      ', canBeEmpty: false })
-    const grouped = this.hasEmpty(type)
-    this.body.push(signatureSource(object), componentSource(object, schema, fields, grouped))
+    const component = componentSource(object, schema, fields, this.isGrouped)
+    this.body.push(signatureSource(object), component)
   }
 
   // ---- the module --------------------------------------------------------------------
