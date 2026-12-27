@@ -3,16 +3,22 @@
 import is from '@sindresorhus/is'
 
 import type { Source } from '../ir.js'
-import { SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_ONE } from './keywords.js'
+import { plainSchema } from './form-facts.js'
+import { LIST_KEYWORDS, SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_ONE, VALUE_KEYWORDS } from './keywords.js'
 import { rulesOf, type Located, type Schema } from './schema.js'
 
 /** What the inliner needs of a walker. */
 export interface SchemaReader {
   /** The schema as the dialect sees it. */
   view(schema: Schema): Schema
+  /** The schema with the rules that count: in OpenAPI 3.0, a schema with a `$ref` has none. */
+  ruled(schema: Schema): Schema
   /** Follows a `$ref`. */
   resolve(ref: string, at: Source): Located
 }
+
+/** The place of a schema, as text. */
+export const placeOf = ({ file, pointer }: Source): string => `${file}#${pointer}`
 
 /** The keywords that a form does not read, or that name a place in the contract. */
 const DROPPED: ReadonlySet<string> = new Set([
@@ -51,6 +57,15 @@ function limitsOf(schema: Schema): Schema {
   return Object.fromEntries(Object.entries(limits).filter(([, limit]) => !is.undefined(limit)))
 }
 
+/** A schema with no rule that does not count: in OpenAPI 3.0, a rule of a value next to a `$ref`. */
+function countedIn(reader: SchemaReader, input: Schema): Schema {
+  const ruled = reader.ruled(input)
+  const isRule = (keyword: string) =>
+    VALUE_KEYWORDS.has(keyword) || LIST_KEYWORDS.has(keyword) || keyword === 'not'
+  const entries = Object.entries(reader.view(input))
+  return Object.fromEntries(entries.filter(([keyword]) => keyword in ruled || !isRule(keyword)))
+}
+
 /** The value of one keyword, with each subschema inlined. */
 function inlineKeyword(
   reader: SchemaReader,
@@ -61,8 +76,15 @@ function inlineKeyword(
 ): unknown {
   const one = (child: unknown) =>
     is.plainObject(child) ? inlineSchema(reader, child as Schema, at, open) : child
+  // A property has a control, so its schema says all the rules of a plain value in one place.
+  const property = (child: unknown) => {
+    const inlined = one(child)
+    if (!is.plainObject(child) || !is.plainObject(inlined)) return inlined
+    return plainSchema(reader, { schema: child as Schema, source: at }, inlined as Schema, open)
+  }
   if (MAPS.has(keyword) && is.plainObject(value)) {
-    const entries = Object.entries(value).map(([name, child]) => [name, one(child)] as const)
+    const read = keyword === 'properties' ? property : one
+    const entries = Object.entries(value).map(([name, child]) => [name, read(child)] as const)
     return Object.fromEntries(entries.filter(([, child]) => !is.undefined(child)))
   }
   if (LISTS.has(keyword) && is.array(value)) {
@@ -82,12 +104,12 @@ export function inlineSchema(
   at: Source,
   open: readonly string[] = [],
 ): Schema | undefined {
-  const schema = reader.view(input)
+  const schema = countedIn(reader, input)
   const ref = schema['$ref']
   let base: Schema = {}
   if (is.string(ref)) {
     const { schema: target, source } = reader.resolve(ref, at)
-    const place = `${source.file}#${source.pointer}`
+    const place = placeOf(source)
     if (open.includes(place)) return undefined
     base = inlineSchema(reader, target, source, [...open, place]) ?? {}
   }
@@ -153,14 +175,22 @@ function ownLogic(schema: Schema): Schema[] {
 /**
  * The logic of an object schema: `if`, `then` and `else`, the dependent properties, and a `oneOf`
  * or an `anyOf` next to its properties. Each entry is one part of an `allOf`. The logic of each
- * `allOf` part comes first.
+ * `allOf` part comes first. `open` has the schemas that the walk is in: a part that holds itself
+ * adds no logic.
  */
-export function logicOf(reader: SchemaReader, input: Schema, at: Source): Schema[] {
+export function logicOf(
+  reader: SchemaReader,
+  input: Schema,
+  at: Source,
+  open: readonly Schema[] = [],
+): Schema[] {
+  if (open.includes(input)) return []
+  const inner = [...open, input]
   const schema = reader.view(input)
   const ref = schema['$ref']
   if (is.string(ref)) {
     const target = reader.resolve(ref, at)
-    return logicOf(reader, target.schema, target.source)
+    return logicOf(reader, target.schema, target.source, inner)
   }
   const parts = (schema['allOf'] as Schema[] | undefined) ?? []
   // `dependencies` is not a map of schemas only: a list of names stays as it is.
@@ -171,5 +201,5 @@ export function logicOf(reader: SchemaReader, input: Schema, at: Source): Schema
   const own = ownLogic({ ...schema, dependencies: Object.fromEntries(legacy) }).map(part =>
     inlineSchema(reader, part, at)!,
   )
-  return [...parts.flatMap(part => logicOf(reader, part, at)), ...own]
+  return [...parts.flatMap(part => logicOf(reader, part, at, inner)), ...own]
 }

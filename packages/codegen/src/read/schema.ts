@@ -21,6 +21,7 @@ import {
 import { pascal, singular } from '../names.js'
 import { formFacts } from './form-facts.js'
 import { hasRefLogic, inlineSchema, logicOf } from './inline.js'
+import { RULE_KEYS } from './keywords.js'
 
 /** A JSON Schema object, as the walker sees it. */
 export type Schema = Record<string, unknown>
@@ -58,18 +59,6 @@ export interface Located {
   readonly source: Source
 }
 
-const RULE_KEYS: ReadonlyArray<keyof Rules> = [
-  'minLength',
-  'maxLength',
-  'pattern',
-  'minimum',
-  'maximum',
-  'exclusiveMinimum',
-  'exclusiveMaximum',
-  'multipleOf',
-  'minItems',
-  'maxItems',
-]
 const MARKS: ReadonlySet<string> = new Set(['entity', 'shape', 'value'])
 
 /** The limit that each boolean flag of OpenAPI 3.0 changes. */
@@ -238,6 +227,11 @@ export interface WalkerOptions {
    */
   readonly refSiblings?: boolean
   /**
+   * `false` for OpenAPI 3.0: the rules next to a `$ref` do not count in a form. The default is
+   * `true`, as in OpenAPI 3.1. `nullable` next to a `$ref` counts in each version.
+   */
+  readonly refRules?: boolean
+  /**
    * `true` makes a union of a `oneOf` or `anyOf` of named schemas with no `discriminator`, when
    * one property is required in each member and has a different string `const` in each.
    */
@@ -251,11 +245,28 @@ export interface WalkerOptions {
   readonly keepSchemas?: boolean | undefined
 }
 
+/**
+ * Adds a schema to the open ones. A `$ref` that leads back to an open one, with no object between
+ * them, has no end.
+ */
+function enter(open: Set<Schema>, schema: Schema, at: Source): void {
+  if (open.has(schema)) throw new ContractError(`$ref names itself: #${at.pointer}`, at)
+  open.add(schema)
+}
+
 /** The state of one walk: the named types that it found. */
 export class SchemaWalker {
   readonly types = new Map<string, NamedType>()
   /** The source of each property that `flatten` took from a schema in another file. */
   private readonly propertySources = new WeakMap<object, Source>()
+  /** The schemas that `typeOf` is in, from the last object on. */
+  private typing = new Set<Schema>()
+  /** The objects that the walk is in: the name of each one, and the number of types then. */
+  private objects = new Map<Schema, { name: string; count: number }>()
+  /** The type names that a `$ref` asked for. Only a new type with such a name ends a walk. */
+  private readonly asked = new Set<string>()
+  /** The schemas that `flatten` is in. */
+  private readonly flattening = new Set<Schema>()
 
   constructor(
     readonly resolver: RefResolver,
@@ -266,6 +277,13 @@ export class SchemaWalker {
   view(schema: Schema): Schema {
     const ref = schema['$ref']
     return this.options.refSiblings === false && is.string(ref) ? { $ref: ref } : schema
+  }
+
+  /** The schema with the rules that count. OpenAPI 3.0 has none next to a `$ref`. */
+  ruled(input: Schema): Schema {
+    const schema = this.view(input)
+    const { $ref, nullable } = schema
+    return this.options.refRules === false && is.string($ref) ? { $ref, nullable } : schema
   }
 
   /** The file of the root document. */
@@ -500,6 +518,7 @@ export class SchemaWalker {
   flatten(schema: Schema, at: Source): Schema {
     const parts = schema['allOf']
     if (!is.array(parts)) return schema
+    enter(this.flattening, schema, at)
     const properties: Schema = {}
     const required = new Set<string>()
     for (const part of [...(parts as Schema[]), { ...schema, allOf: undefined }]) {
@@ -513,6 +532,7 @@ export class SchemaWalker {
       Object.assign(properties, own)
       for (const name of (flat['required'] as string[] | undefined) ?? []) required.add(name)
     }
+    this.flattening.delete(schema)
     return { ...schema, allOf: undefined, type: 'object', properties, required: [...required] }
   }
 
@@ -530,10 +550,16 @@ export class SchemaWalker {
       ...(logic.length > 0 ? { logic } : {}),
     }
     this.types.set(name, type)
+    // The object has its name now. So a `$ref` in a field that leads back to it has an end.
+    const { typing, objects } = this
+    this.typing = new Set()
+    this.objects = new Map(objects).set(schema, { name, count: this.types.size })
     for (const [prop, property] of Object.entries(propertiesOf(flat))) {
       const source = this.propertySources.get(property) ?? child(at, `/properties/${prop}`)
       type.fields.push(this.field(name, prop, { schema: property, source }, required.has(prop)))
     }
+    this.typing = typing
+    this.objects = objects
     return type
   }
 
@@ -547,13 +573,13 @@ export class SchemaWalker {
       nullable: isNullable(schema),
       readOnly: schema['readOnly'] === true,
       ...this.factsOf(schema),
-      ...(this.options.keepSchemas ? this.formOnly({ schema, source }) : {}),
+      ...(this.options.keepSchemas ? this.formOnly(property, { schema, source }) : {}),
     }
   }
 
-  /** What only the Formwright forms read. */
-  private formOnly(property: Located): Pick<Field, 'schema' | 'form'> {
-    const { schema, source } = property
+  /** What only the Formwright forms read. `target` is the schema that describes the property. */
+  private formOnly(property: Located, target: Located): Pick<Field, 'schema' | 'form'> {
+    const { schema, source } = target
     return {
       ...(hasRefLogic(schema) ? { schema: inlineSchema(this, schema, source) } : {}),
       form: formFacts(this, property),
@@ -594,24 +620,32 @@ export class SchemaWalker {
 
   /** The IR type of a schema. Inline enums, unions and objects get a name from the parent. */
   typeOf(input: Schema, parent: string, prop: string, at: Source): TypeRef {
+    enter(this.typing, input, at)
     const schema = this.view(input)
     const inlineName = this.inlineName(schema, parent, prop)
     const step = this.stepOf(schema, inlineName, `${parent}.${prop}`, at)
+    let type: TypeRef
     switch (step.kind) {
       case 'done':
-        return step.type
+        type = step.type
+        break
       case 'named':
-        return this.refTo(step.definition, at)
+        type = this.refTo(step.definition, at)
+        break
       case 'schema':
-        return this.typeOf(step.to.schema, parent, prop, step.to.source)
+        type = this.typeOf(step.to.schema, parent, prop, step.to.source)
+        break
       case 'array':
-        return {
+        type = {
           kind: 'array',
           of: this.typeOf(step.items, parent, singular(prop), child(at, '/items')),
         }
+        break
       case 'object':
-        return { kind: 'ref', name: this.addObject(inlineName, schema, at).name }
+        type = { kind: 'ref', name: this.addObject(inlineName, schema, at).name }
     }
+    this.typing.delete(input)
+    return type
   }
 
   /** The name of an inline type: `x-millwork-name`, then `title`, then the parent and the field. */
@@ -668,7 +702,20 @@ export class SchemaWalker {
     if (!this.isObject(schema)) return { kind: 'done', type: leafOf(schema) }
     // An object with no fields is JSON with no known form.
     const known = is.plainObject(schema['properties']) || is.array(schema['allOf'])
-    return known ? { kind: 'object' } : { kind: 'done', type: { kind: 'scalar', json: 'unknown' } }
+    return known
+      ? this.objectStep(schema)
+      : { kind: 'done', type: { kind: 'scalar', json: 'unknown' } }
+  }
+
+  /**
+   * The step for an inline object. When the walk comes back to an object that it is in, and no
+   * `$ref` asked for a type that is new since then, the walk only comes back again.
+   */
+  private objectStep(schema: Schema): Step {
+    const open = this.objects.get(schema)
+    const isNew = (name: string) => this.asked.has(name)
+    if (!open || [...this.types.keys()].slice(open.count).some(isNew)) return { kind: 'object' }
+    return { kind: 'done', type: { kind: 'ref', name: open.name } }
   }
 
   /** A `$ref` to a named schema: a named type, or the scalar of an alias. */
@@ -677,8 +724,9 @@ export class SchemaWalker {
     if (!schema) throw new ContractError(`$ref not found: ${definition.ref}`, at)
     const codec = this.codecLeaf(schema, definition.source)
     if (codec) return codec
-    this.readNamed(name, schema, definition.source)
     const typeName = this.typeName(name, schema)
+    this.asked.add(typeName)
+    this.readNamed(name, schema, definition.source)
     if (this.types.has(typeName)) return { kind: 'ref', name: typeName }
     return this.typeOf(schema, typeName, '', definition.source)
   }

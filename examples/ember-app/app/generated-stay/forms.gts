@@ -98,6 +98,35 @@ const isMustBeOn = (schemas: readonly Json[]): boolean =>
   schemas.some(schema => schema['const'] === true || [schema['enum']].flat().includes(true))
 
 /**
+ * The checkboxes that a person changed: the value before that, and the last value of the person.
+ * After a save, `before` is the value in the JSON.
+ */
+const ticks = new WeakMap<object, Map<string, { before: unknown; last: unknown }>>()
+
+/** `pojoAdapter`, and it remembers the first value of a checkbox that a person changes. */
+const tickAdapter: typeof pojoAdapter = {
+  ...pojoAdapter,
+  set(model, name, value) {
+    const known = ticks.get(model) ?? new Map()
+    const before = pojoAdapter.get(model, name)
+    const tick = known.get(name)
+    // The app can write a value between two changes of a person.
+    if (tick && tick.last === before) tick.last = value
+    else if (typeof value === 'boolean') ticks.set(model, known.set(name, { before, last: value }))
+    pojoAdapter.set(model, name, value)
+  },
+}
+
+/**
+ * `true` for a checkbox with no value that a person turned on and off again: no value says the
+ * same. `false` before that can come from a person who turned off the `true` of the server.
+ */
+const isOffAgain = (parent: object, name: string): boolean => {
+  const tick = ticks.get(parent)?.get(name)
+  return tick?.last === false && (tick.before ?? null) === null
+}
+
+/**
  * `true` when a group says something. In a group that the form made, that is a value that is not
  * its start value: a checkbox that a person turns on and off again says nothing. In a group of the
  * app, `offCounts` tells if a checkbox that is off says something.
@@ -114,7 +143,7 @@ function isFilled(group: Json, schemas: readonly Json[], offCounts = made.has(gr
       return (start && !made.has(value)) || isFilled(value, parts, offCounts)
     if (start)
       return !isSame(value, start[name]) && !(isOff && (isBlank(start[name], parts) || !offCounts))
-    return parts.length > 0 && !isConstant(value, parts) && (!isOff || offCounts || isMustBeOn(parts))
+    return parts.length > 0 && !isConstant(value, parts) && (!isOff || offCounts || (isMustBeOn(parts) && !isOffAgain(group, name)))
   })
 }
 
@@ -178,13 +207,13 @@ function insteadOf(parent: Json, name: string, schemas: readonly Json[]): unknow
   if (isBlank(value, schemas)) return [value, null, LEFT_OUT]
   if (value !== false || isListed(value, schemas)) return []
   // Only `null` can say that a checkbox is off, when the contract refuses `false`.
-  return made.has(parent) ? [value, null, LEFT_OUT] : [value, null]
+  return isOffAgain(parent, name) ? [value, null, LEFT_OUT] : [value, null]
 }
 
 /** A place in the JSON with an empty value: what is there after the schema refuses this try. */
 interface Place {
-  /** `true` for a group or a list. */
-  isObject: boolean
+  /** 0 for a value, 1 for a group or a list, and 2 for one that the form made. */
+  rank: number
   next: unknown
 }
 
@@ -194,14 +223,18 @@ interface Draft {
   refused: ReadonlyMap<string, number>
   /** The places that have more tries. */
   open: Map<string, Place>
-  /** The groups and lists of the model that are in the JSON. */
-  sent: Set<unknown>
+  /** The groups and lists of the model that are in the JSON, and what the JSON has for each. */
+  sent: Map<unknown, unknown>
 }
 
 /** The JSON of a model: a copy with something else in place of an empty value. */
 function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent }: Draft): unknown {
   const copy = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
-    sent.add(value)
+    const json = copyOf(value, schemas, path)
+    sent.set(value, json)
+    return json
+  }
+  const copyOf = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
     if (Array.isArray(value)) {
       const items = itemsOf(schemas)
       return value.map((item, index) => copy(item, items, [...path, String(index)]))
@@ -220,8 +253,8 @@ function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent 
     const tries = insteadOf(parent, name, schemas)
     const place = JSON.stringify(path)
     const next = refused.get(place) ?? 0
-    const isObject = typeof value === 'object' && value !== null
-    if (next < tries.length) open.set(place, { isObject, next: tries[next + 1] })
+    const rank = typeof value !== 'object' || value === null ? 0 : made.has(value) ? 2 : 1
+    if (next < tries.length) open.set(place, { rank, next: tries[next + 1] })
     const found = next < tries.length ? tries[next] : value
     return found === value ? copy(value, schemas, path) : found
   }
@@ -254,22 +287,27 @@ function groupedSchema<M extends object>(schema: Json, options: { context: objec
   const settle = async (model: unknown) => {
     const refused = new Map<string, number>()
     for (;;) {
-      const draft: Draft = { refused, open: new Map(), sent: new Set() }
+      const draft: Draft = { refused, open: new Map(), sent: new Map() }
       const json = jsonOf(model, schemas, draft) as M
       const result = await rules.validate(json)
       const places = (result.issues ?? []).flatMap(({ path }) => placeOf(path ?? [], draft.open))
       if (places.length === 0) return { json, result, sent: draft.sent }
-      // The cleared values first: a rule can require a group or a list because of such a value.
-      const values = places.filter(place => !draft.open.get(place)?.isObject)
-      const next = new Set(values.length > 0 ? values : places)
+      // The empty values first: a rule can require a group or a list because of such a value.
+      const rankOf = (place: string) => draft.open.get(place)?.rank ?? 0
+      const first = [0, 1, 2].find(rank => places.some(place => rankOf(place) === rank))
+      const next = new Set(places.filter(place => rankOf(place) === first))
       next.forEach(place => refused.set(place, (refused.get(place) ?? 0) + 1))
     }
   }
   /** Saves the JSON. After that, the groups in it are data. A save that fails changes nothing. */
   const saveWith = async (model: M, save: (json: M) => unknown) => {
     const { json, sent } = await settle(model)
+    const ticked = [...sent].flatMap(([object, json]) =>
+      [...(ticks.get(object as object) ?? [])].map(([name, tick]) => [tick, (json as Json)[name]] as const),
+    )
     const saved = await save(json)
-    sent.forEach(group => made.delete(group as object))
+    sent.forEach((_, group) => made.delete(group as object))
+    ticked.forEach(([tick, value]) => (tick.before = value))
     return saved
   }
   return {
@@ -545,7 +583,7 @@ export class GuestForm extends Component<GuestFormSignature> {
     <Form
       @model={{@model}}
       @name={{@name}}
-      @adapter={{pojoAdapter}}
+      @adapter={{tickAdapter}}
       @validator={{this.validator}}
       @onSubmit={{this.validator.saver @onSubmit}}
       @didSubmit={{@didSubmit}}
@@ -941,10 +979,10 @@ const billSchema = {
 }
 
 /**
- * Gives a model the objects and lists that `<SchemaFields>` needs, before that component does it:
- * so the form knows that it made them.
+ * A model with the objects and lists that `<SchemaFields>` needs. That component makes them only
+ * for its first model. The form does it before, so it also knows that it made them.
  */
-function fill(model: object, schema: Json): Json {
+function fill<M extends object>(model: M, ...schemas: Json[]): M {
   const walk = (value: Json, fields: ReturnType<typeof fieldsOf>) => {
     for (const field of fields.filter(({ kind }) => kind !== 'field')) {
       const had = value[field.key]
@@ -957,8 +995,8 @@ function fill(model: object, schema: Json): Json {
       }
     }
   }
-  walk(model as Json, fieldsOf(schema))
-  return schema
+  schemas.forEach(schema => walk(model as Json, fieldsOf(schema)))
+  return model
 }
 
 /** The arguments and the block of `<BillForm>`. */
@@ -977,7 +1015,7 @@ export class BillForm extends Component<BillFormSignature> {
 
   <template>
     <Form
-      @model={{@model}}
+      @model={{fill @model billPayment billTransfer billLogic}}
       @name={{@name}}
       @adapter={{pojoAdapter}}
       @validator={{this.validator}}
@@ -990,10 +1028,10 @@ export class BillForm extends Component<BillFormSignature> {
       ...attributes
       as |f|
     >
-      <SchemaFields @form={{f}} @schema={{fill f.state.model billPayment}} />
-      <SchemaFields @form={{f}} @schema={{fill f.state.model billTransfer}} />
+      <SchemaFields @form={{f}} @schema={{billPayment}} />
+      <SchemaFields @form={{f}} @schema={{billTransfer}} />
       <f.Field @for="taxNumber" @label="Tax number" />
-      <SchemaFields @form={{f}} @schema={{fill f.state.model billLogic}} />
+      <SchemaFields @form={{f}} @schema={{billLogic}} />
       <f.Errors />
       {{#if (has-block)}}
         {{yield f}}
@@ -1171,6 +1209,7 @@ export interface TripFormModel {
   purpose?: 'work' | null
   bags: BagFormModel[]
   stay?: AddressFormModel
+  news?: boolean | null
 }
 
 /**
@@ -1193,6 +1232,7 @@ const tripSchema = {
     purpose: { enum: ['work', null] },
     bags: { type: 'array', items: bagSchema },
     stay: addressSchema,
+    news: { type: 'boolean', const: true },
   },
   required: ['purpose', 'bags'],
 }
@@ -1218,7 +1258,7 @@ export class TripForm extends Component<TripFormSignature> {
     <Form
       @model={{@model}}
       @name={{@name}}
-      @adapter={{pojoAdapter}}
+      @adapter={{tickAdapter}}
       @validator={{this.validator}}
       @onSubmit={{this.validator.saver @onSubmit}}
       @didSubmit={{@didSubmit}}
@@ -1265,6 +1305,98 @@ export class TripForm extends Component<TripFormSignature> {
         />
         <f2.Field @for="floor" @control="number" @min={{0}} @label="Floor" />
       </f.Form>
+      <f.Field @for="news" @control="checkbox" @label="News" />
+      <f.Errors />
+      {{#if (has-block)}}
+        {{yield f}}
+      {{else}}
+        <f.Submit />
+      {{/if}}
+    </Form>
+  </template>
+}
+
+/** The JSON of Ride in a form. A cleared number or choice is `null`. */
+export interface RideFormModel {
+  note?: string | null
+  by?: TaxiFormModel | BusFormModel
+}
+
+/** A new Ride for a form: the defaults, and a value for each nested form and list. */
+export const rideFormModel = (): RideFormModel => ({})
+
+/** The rules of Taxi. */
+const taxiSchema = {
+  type: 'object',
+  properties: { type: { const: 'taxi' }, seats: { enum: [2, 4] } },
+  required: ['type', 'seats'],
+}
+
+/** The rules of Bus. */
+const busSchema = {
+  type: 'object',
+  properties: { type: { const: 'bus' }, stop: { type: 'string' } },
+  required: ['type'],
+}
+
+/** The choice Ride.by: `<SchemaFields>` renders it. */
+const rideBy = {
+  type: 'object',
+  properties: {
+    by: {
+      oneOf: [
+        {
+          title: 'Taxi',
+          allOf: [taxiSchema],
+          properties: { type: { const: 'taxi' } },
+          required: ['type'],
+        },
+        {
+          title: 'Bus',
+          allOf: [busSchema],
+          properties: { type: { const: 'bus' } },
+          required: ['type'],
+        },
+      ],
+    },
+  },
+  required: ['by'],
+}
+
+/** The rules of Ride. */
+const rideSchema = { type: 'object', properties: { note: { type: 'string' } }, allOf: [rideBy] }
+
+/** The arguments and the block of `<RideForm>`. */
+export interface RideFormSignature {
+  Element: HTMLFormElement | HTMLFieldSetElement
+  Args: FormArgs<RideFormModel>
+  Blocks: FormSignature<RideFormModel>['Blocks']
+}
+
+/**
+ * A form for the JSON of Ride. A block goes in place of the submit button: use it for more
+ * fields, or for your own buttons.
+ */
+export class RideForm extends Component<RideFormSignature> {
+  validator = jsonSchema<RideFormModel>(rideSchema, { context: this })
+
+  <template>
+    <Form
+      @model={{fill @model rideBy}}
+      @name={{@name}}
+      @adapter={{pojoAdapter}}
+      @validator={{this.validator}}
+      @onSubmit={{@onSubmit}}
+      @didSubmit={{@didSubmit}}
+      @failedSubmit={{@failedSubmit}}
+      @didNotSubmit={{@didNotSubmit}}
+      @disabled={{@disabled}}
+      @readonly={{@readonly}}
+      ...attributes
+      as |f|
+    >
+      <f.Field @for="note" @label="Note" />
+      <SchemaFields @form={{f}} @schema={{rideBy}} />
       <f.Errors />
       {{#if (has-block)}}
         {{yield f}}

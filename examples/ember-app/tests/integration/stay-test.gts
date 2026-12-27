@@ -4,7 +4,7 @@ import type { ComponentLike } from '@glint/template';
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'ember-qunit';
 import { set } from '@ember/object';
-import { render } from '@ember/test-helpers';
+import { render, settled } from '@ember/test-helpers';
 import { jsonSchema } from '@ember-formwright/json-schema';
 import {
   CheckboxGroupHarness,
@@ -22,12 +22,14 @@ import {
   GuestForm,
   NewStayForm,
   PartyForm,
+  RideForm,
   TripForm,
   billFormModel,
   choicesFormModel,
   guestFormModel,
   newStayFormModel,
   partyFormModel,
+  rideFormModel,
   tripFormModel,
 } from 'example-ember-app/generated-stay/forms';
 
@@ -67,7 +69,13 @@ module('Integration | a form with groups that can be empty', function (hooks) {
       saved.push(structuredClone(json));
       return server?.(ui);
     };
-    await render(<template><Form @model={{model}} @name="stay" @onSubmit={{save}} /></template>);
+    const page = { model };
+    await render(<template><Form @model={{page.model}} @name="stay" @onSubmit={{save}} /></template>);
+    /** The app gives the form a new model. */
+    const replace = async (next: M) => {
+      set(page, 'model', next);
+      await settled();
+    };
     const submit = async () => {
       saved.length = 0;
       await ui.submit();
@@ -75,7 +83,7 @@ module('Integration | a form with groups that can be empty', function (hooks) {
       if (problems.length > 0) throw new Error(`the contract refuses the JSON: ${problems.join()}`);
       return saved[0];
     };
-    return { ui, submit };
+    return { ui, submit, replace };
   }
 
   const home = { city: 'Toronto', country: 'CA' } as const;
@@ -345,5 +353,37 @@ module('Integration | a form with groups that can be empty', function (hooks) {
     await ui.input('stay.city').fillIn('');
     await ui.choice('stay.country').select('');
     assert.deepEqual(await submit(), { title: '', purpose: null, bags: [] });
+  });
+
+  test('an optional checkbox that must be on: a person can take back a tick', async function (assert) {
+    const { ui, submit } = await setup(TripForm, 'Trip', tripFormModel());
+    const trip = { purpose: null, bags: [] };
+    await ui.checkbox('news').check();
+    await ui.checkbox('news').uncheck();
+    assert.deepEqual(await submit(), trip);
+    assert.deepEqual(await submit(), trip, 'the next save is the same');
+    await ui.checkbox('news').check();
+    assert.deepEqual(await submit(), { ...trip, news: true });
+    await ui.checkbox('news').uncheck();
+    assert.strictEqual(await submit(), undefined, 'the server has "on", and no JSON says "off"');
+    await ui.checkbox('news').read('isInvalid').should.be.true();
+  });
+
+  test('a new model with no object for a union does not stop the page', async function (assert) {
+    const bill = await setup(BillForm, 'Bill', billFormModel());
+    await bill.ui.radio('payment.type').select('card');
+    await bill.ui.input('payment.last4').fillIn('4242');
+    await bill.replace(billFormModel());
+    assert.deepEqual(await bill.submit(), { transfer: null });
+    await bill.ui.radio('transfer.type').select('bus');
+    assert.deepEqual(await bill.submit(), { transfer: { type: 'bus' } });
+
+    const ride = await setup(RideForm, 'Ride', rideFormModel());
+    await ride.ui.radio('by.type').select('bus');
+    await ride.replace(rideFormModel());
+    assert.strictEqual(await ride.submit(), undefined);
+    await ride.ui.radio('by.type').select('taxi');
+    await ride.ui.radio('by.seats').select('2');
+    assert.deepEqual(await ride.submit(), { by: { type: 'taxi', seats: 2 } });
   });
 });

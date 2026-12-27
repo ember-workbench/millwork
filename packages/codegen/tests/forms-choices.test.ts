@@ -96,8 +96,13 @@ describe('the choices of a number', () => {
   })
 
   test('an optional one: a cleared choice is not in the JSON', async () => {
-    expect((await one({ enum: [1, 2] }, false)).text).toContain('groupedSchema<AFormModel>')
-    expect((await one({ enum: [1, 2] })).text).not.toContain('groupedSchema')
+    const five = { enum: [1, 2, 3, 4, 5] }
+    expect((await one(five, false)).text).toContain('clearedSchema<AFormModel>')
+    expect((await one(five)).text).toContain('validator = jsonSchema<AFormModel>')
+    // A person cannot clear radio buttons.
+    expect((await one({ enum: [1, 2] }, false)).text).toContain(
+      'validator = jsonSchema<AFormModel>',
+    )
   })
 })
 

@@ -22,6 +22,7 @@ export {
   type EnumType,
   type Field,
   type FormFacts,
+  type MergedRules,
   type NamedType,
   type ObjectHints,
   type ObjectKind,

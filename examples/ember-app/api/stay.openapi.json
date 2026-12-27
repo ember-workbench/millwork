@@ -119,6 +119,25 @@
           }
         }
       }
+    },
+    "/ride": {
+      "put": {
+        "operationId": "replaceRide",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ride"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -498,6 +517,31 @@
           },
           "stay": {
             "$ref": "#/components/schemas/Address"
+          },
+          "news": {
+            "const": true
+          }
+        }
+      },
+      "Ride": {
+        "type": "object",
+        "required": ["by"],
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Taxi"
+              },
+              {
+                "$ref": "#/components/schemas/Bus"
+              }
+            ],
+            "discriminator": {
+              "propertyName": "type"
+            }
           }
         }
       }
