@@ -20,7 +20,7 @@ describe('an optional group', () => {
     const { text, warnings } = await one(ref('Address'), false)
     expect(text).toContain('  a?: AddressFormModel\n')
     expect(text).toContain('aFormModel = (): AFormModel => ({})')
-    expect(text).toContain('@model={{groupOf f.state.model "a" addressFormModel}}')
+    expect(text).toContain('@model={{groupOf f.state.model "a" addressFormModel addressSchema}}')
     expect(warnings).toEqual([])
   })
 
@@ -46,7 +46,7 @@ describe('an optional group', () => {
   test('money is a group too', async () => {
     const { text } = await one(ref('Money'), false)
     expect(text).toContain('  a?: { amount?: string | null; currency?: string | null }\n')
-    expect(text).toContain('@model={{groupOf f.state.model "a" newMoney}}')
+    expect(text).toContain('@model={{groupOf f.state.model "a" newMoney moneyNames}}')
     expect(text).toContain('<f2.Field @for="amount" @label="Amount" />')
     expect(text).toContain('aFormModel = (): AFormModel => ({})')
   })
@@ -54,8 +54,10 @@ describe('an optional group', () => {
   test('a required group in an optional group gets its object from the form too', async () => {
     const Site = object({ address: ref('Address') }, { required: ['address'] })
     const { text } = await one(ref('Site'), false, { Site })
-    expect(text).toContain('@model={{groupOf f.state.model "a" siteFormModel}}')
-    expect(text).toContain('@model={{groupOf f2.state.model "address" addressFormModel}}')
+    expect(text).toContain('@model={{groupOf f.state.model "a" siteFormModel siteSchema}}')
+    expect(text).toContain(
+      '@model={{groupOf f2.state.model "address" addressFormModel addressSchema}}',
+    )
     expect(text).toContain('siteFormModel = (): SiteFormModel => ({ address: addressFormModel() })')
     expect(text).not.toContain('@required')
   })
@@ -65,7 +67,9 @@ describe('an optional group', () => {
     ['a required group', ref('Row')],
   ])('an optional group in %s gives the form the same validator', async (_, a) => {
     const { text } = await one(a, true, { Row: object({ address: ref('Address') }) })
-    expect(text).toContain('@model={{groupOf f2.state.model "address" addressFormModel}}')
+    expect(text).toContain(
+      '@model={{groupOf f2.state.model "address" addressFormModel addressSchema}}',
+    )
     expect(text).toContain('groupedSchema<AFormModel>')
   })
 
@@ -218,7 +222,7 @@ describe('a schema with logic that can be null', () => {
   test('nullable: the form shows the branches, and a warning says that it refuses null', async () => {
     const a = { 'x-millwork': 'codec:latlng', oneOf: [B, C], nullable: true }
     const { text, warnings } = await one(a, true)
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aA}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aA}} />')
     expect(warnings).toEqual([expect.stringContaining('A: the form does not accept null for "a"')])
     expect((await one(a, false)).warnings).toEqual([])
   })
@@ -234,7 +238,7 @@ describe('GraphQL', () => {
     expect(text).toContain('  from: PlaceFormModel\n')
     expect(text).toContain('  to?: PlaceFormModel | null\n')
     expect(text).toContain('  stops: PlaceFormModel[] | null\n')
-    expect(text).toContain('@model={{groupOf f.state.model "to" placeFormModel}}')
+    expect(text).toContain('@model={{groupOf f.state.model "to" placeFormModel placeOrNullSchema}}')
     expect(constantOf(text, 'tripSchema')).toContain("stops: { type: ['array', 'null']")
   })
 })

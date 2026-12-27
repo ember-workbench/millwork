@@ -114,28 +114,31 @@ true for money and for a union.
   have no required mark.
 - The model can have `null` or no value for the group. The form then makes its object.
 
-**What `@onSubmit` gets from a form with such a group.** The form remembers the JSON of the model
-at the start, and the JSON of each save. That is what the server has.
+**What `@onSubmit` gets from a form with such a group.** It gets a copy of the model. The form
+remembers only the groups and lists that it made itself.
 
-| Value in the form                                  | In the JSON                                                                                    |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Not changed                                        | What the server has, also `{}`, `[]`, `''` and `null`                                          |
-| A value that a person sets, also `false` and `0`   | That value, or the form shows an error                                                         |
-| Empty, and the server has nothing or `null`        | Left out, or `null`. A required one: the empty value, or an error                              |
-| A text, a number, a choice or a list, cleared      | The empty value (`''`, `null`, `[]`), then `null`. **Left out** when the contract refuses both |
-| A group, cleared                                   | `null`, then the group with its empty values. **Left out** when the contract refuses both      |
-| Empty from the server, but the contract refuses it | Left out or `null`. A required object that the server does not have is sent as an empty object |
+| Value in the form                                            | In the JSON                                                                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Not empty, also `false` and `0`                              | That value, or the form shows an error                                                                       |
+| An empty text, number, choice or list (`''`, `null`, `[]`)   | The empty value. When the contract refuses it: `null`. **Left out** when the contract refuses both           |
+| A group that the form made, with only its start values       | Left out, or `null` when the model had `null`. When the contract requires it, the form shows the errors      |
+| A group of the model, or one that a save sent, now empty     | The group with its empty values. When the contract refuses it: `null`. **Left out** when it refuses both     |
+| A checkbox that is off, but the contract accepts only `true` | `null` when the contract accepts it, or the form shows an error. In a new group that the form made: left out |
 
-A group can have data that the form does not show, or a checkbox that is off. When a person clears
-the other fields of such a group, it keeps that data. It becomes `null` only when the contract
-refuses it with the empty values.
+These rules are the same before and after a save, and for a value that the app writes into the
+open model. When nobody changes the form and the contract accepts the model, the JSON is the JSON
+of the model.
 
-**What `@onSubmit` gets from a form with no such group.** It gets the object of the model. A cleared
-text is `''`, a cleared number or choice is `null`, and a cleared list is `[]`. When the contract
-refuses that value, `@onSubmit` gets a copy of the model with `null` in its place. When the
-contract refuses `null` too, the value is **left out**. When the contract also requires the value,
-the form shows an error. The other values stay as they are in the model. When another form of the
-file has a group that can be empty, the table is for this form too.
+A group is empty when its fields have no value. Two things do not keep a group that the contract
+refuses with a required value empty: a checkbox that is off, and data that has no field, such as an
+`id`. But a group that is already empty when the form first shows it, and that has such data, does
+not go away: the form shows the errors.
+
+**What `@onSubmit` gets from a form with no such group.** It gets the object of the model. An empty
+value that the contract refuses follows the table: then `@onSubmit` gets a copy of the model, with
+`null` or with nothing in the place of that value. The other values stay the same objects. In a
+part with logic, `<SchemaFields>` adds an empty list for a list of objects that the model does not
+have, and the form sends it.
 
 Each form can thus leave out a value that a person cleared. An optional `integer` that cannot be
 `null` is an example, or an optional address that needs its city. The reason is always that the
@@ -148,10 +151,14 @@ Know these points before you use a form with a group that can be empty:
 - `@onSubmit` gets a copy. `@didSubmit` and the `save()` of a model get the object in `@model`,
   with the empty groups in it. Send only what `@onSubmit` gets.
 - The form writes the groups into the object in `@model`. Give it a copy, not a record of a store.
+- When the app gives a group new data, it must give a new object. The form cannot see a value that
+  the app writes into an object that the form made, and that a person clears again.
+- A deep copy of an open model also has the groups that the form made. In the copy, they are data.
+  A shallow copy (`{ ...model }`) keeps the same groups.
 - The model must be a plain object. In a class with `@tracked` fields, or in a `trackedObject`, a
   group with no value stops the render.
 - The form shows the default of a field in a new group. When a person changes nothing in the group,
-  that default is not in the JSON.
+  that default is not in the JSON. A new list row always has its defaults.
 
 **Rules of a value.** A text or a number can have more than one schema: behind a `$ref`, in an
 `allOf`, or in an `anyOf` or a `oneOf` next to `null`, as FastAPI writes an optional value. All of
@@ -174,7 +181,9 @@ the number `1`.
 - A list of values is a choice. `x-enum-varnames` gives the labels. `null` in the list gives a
   `select` that a person can clear. An array of such values is a group of checkboxes.
 - A constant has no field. The form sends it when it is required. An optional constant is not sent,
-  but one that the server has stays.
+  but one that the model has stays.
+- A constant or `null` (`Literal['x'] | None` in FastAPI) is a `select` with one option and a blank,
+  because the form does not pick one for a person.
 - `const: true` is a checkbox that must be on, because a form does not say "yes" for a person.
 
 Codegen also gives a warning for each property that a form cannot show, and for a schema with logic

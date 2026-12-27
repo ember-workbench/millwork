@@ -10,14 +10,16 @@ interface Issue {
 
 /** The validator of the generated form, with the helpers of a group that can be empty. */
 export interface Runtime {
-  /** The model, as the template gives it to the form. */
-  open(model: Json): Json
-  /** The object of a nested form, as the template asks for it. */
-  groupOf(model: unknown, name: string, make?: () => Json): Json
+  /** What `<SchemaFields>` needs in the model, as the template asks for it. */
+  fill(model: Json, schema?: string): void
+  /** The object of a nested form, as the template asks for it. `schema` is a constant. */
+  groupOf(model: unknown, name: string, make?: () => Json, schema?: string): Json
   /** The JSON that a submit saves, or the paths of the issues. */
   submit(model: Json, save?: () => unknown): Promise<unknown>
   /** Saves a model with a save function of the app. */
   save(model: Json, save: (json: unknown) => unknown): Promise<unknown>
+  /** The messages of the issues of a model. */
+  messages(model: Json): Promise<string[]>
   /** The number of runs of the validator. */
   runs: number
 }
@@ -78,6 +80,49 @@ function issuesOf(schema: unknown, value: unknown, path: Issue['path'] = []): Is
   ]
 }
 
+/** What `<SchemaFields>` reads of a property: a part of the `FieldDescriptor` of Formwright. */
+interface Descriptor {
+  key: string
+  kind: 'field' | 'object' | 'list' | 'choice'
+  schema: Json
+  fields: Descriptor[]
+}
+
+/** A schema with its `allOf` in it. */
+function resolved(schema: unknown): Json {
+  if (!isJson(schema)) return {}
+  const parts = [...list(schema['allOf']).map(resolved), schema]
+  const properties = parts.map(part => part['properties'] ?? {})
+  const merged = Object.assign({}, ...parts, { allOf: undefined })
+  return isObjectSchema(schema) || parts.some(isObjectSchema)
+    ? { ...merged, properties: Object.assign({}, ...properties) }
+    : merged
+}
+
+const isObjectSchema = (schema: unknown) => isJson(schema) && isJson(schema['properties'])
+
+/** `fieldsOf()` of Formwright, for the containers. */
+function fieldsOf(input: unknown): Descriptor[] {
+  return Object.entries((resolved(input)['properties'] ?? {}) as Json).map(([key, child]) => {
+    const schema = resolved(child)
+    const branches = list(schema['oneOf'] ?? schema['anyOf'])
+    const inner = isObjectSchema(schema) ? schema : undefined
+    const isList = isObjectSchema(resolved(schema['items']))
+    const isChoice = branches.length > 1 && branches.map(resolved).every(isObjectSchema)
+    const kind = isChoice ? 'choice' : inner ? 'object' : isList ? 'list' : 'field'
+    return { key, kind, schema, fields: inner ? fieldsOf(inner) : [] }
+  })
+}
+
+/** `fillContainers()` of Formwright. */
+function fillContainers(model: Json, fields: readonly Descriptor[]): void {
+  for (const { key, kind, fields: inner } of fields) {
+    if (kind === 'field') continue
+    model[key] ??= kind === 'list' ? [] : {}
+    if (kind === 'object' && isJson(model[key])) fillContainers(model[key], inner)
+  }
+}
+
 /** The JavaScript of a forms module, with no import, no export and no template. */
 function scriptOf(text: string): string {
   const source = text
@@ -101,30 +146,50 @@ export function runtimeOf(text: string, name = 'A'): Runtime {
     },
   })
   const Component = class {}
+  const script = scriptOf(text)
+  const constants = [...script.matchAll(/^const (\w+(?:Schema|Logic)) =/gm)].map(match => match[1])
   const load = new Function(
     'Component',
     'get',
     'jsonSchema',
-    `${scriptOf(text)}
-    const helper = typeof groupOf === 'undefined' ? undefined : groupOf
-    return { validator: new ${name}Form().validator, groupOf: helper }`,
+    'fieldsOf',
+    'fillContainers',
+    `${script}
+    const helpers = {
+      groupOf: typeof groupOf === 'undefined' ? undefined : groupOf,
+      fill: typeof fill === 'undefined' ? undefined : fill,
+    }
+    return { ...helpers, validator: new ${name}Form().validator, schemas: { ${constants.join()} } }`,
   )
-  const { validator, groupOf } = load(Component, (o: Json, key: string) => o[key], jsonSchema)
+  const get = (o: Json, key: string) => o[key]
+  const { validator, groupOf, fill, schemas } = load(
+    Component,
+    get,
+    jsonSchema,
+    fieldsOf,
+    fillContainers,
+  )
+  // With no helper, the form gives the model to the app.
+  const { saver = (save: (json: unknown) => unknown) => save } = validator
   return {
-    // A form with no group has no `open`: it gets the model as it is.
-    open: model => (text.includes('this.validator.open') ? validator.open(model) : model),
-    groupOf: (model, property, make = () => ({})) => groupOf(model, property, make),
+    fill: (model, schema = 'aLogic') => fill(model, schemas[schema]),
+    groupOf: (model, property, make = () => ({}), schema = '') =>
+      groupOf(model, property, make, schemas[schema]),
     submit: async (model, save) => {
       const { issues } = await validator['~standard'].validate(model)
       if (issues?.length > 0) return issues.map((issue: Issue) => issue.path.join('.'))
       let saved: unknown
-      await validator.saver((json: unknown) => {
+      await saver((json: unknown) => {
         saved = structuredClone(json)
         return save?.()
       })(model, {})
       return saved
     },
-    save: (model, save) => validator.saver(save)(model, {}),
+    save: async (model, save) => saver(save)(model, {}),
+    messages: async model => {
+      const { issues = [] } = await validator['~standard'].validate(model)
+      return issues.map((issue: Issue) => issue.message)
+    },
     get runs() {
       return runs
     },

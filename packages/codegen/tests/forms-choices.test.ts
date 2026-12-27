@@ -205,6 +205,33 @@ describe('a constant', () => {
   test('an optional one has no start value', async () => {
     expect((await partsOf({ const: 5 }, false)).start).toBe('{}')
   })
+
+  test.each<[object, string]>([
+    [{ const: 'x' }, "'x'"],
+    [{ type: 'string', const: 'x' }, "'x'"],
+    [{ const: 5 }, '5'],
+    [{ const: false }, 'false'],
+  ])('%j or null is a choice with a blank: the form does not pick one', async (constant, value) => {
+    const parts = await partsOf({ anyOf: [constant, { type: 'null' }] })
+    expect(parts.model).toBe(`a?: ${value} | null`)
+    expect(parts.schema).toContain(`enum: [${value}, null]`)
+    expect(parts.start).toBe('{ a: null }')
+    expect(parts.control).toBe('select')
+    expect(optionsIn(parts.text)).toContain(`[{ value: ${value}, label: `)
+    expect(parts.warnings).toEqual([])
+  })
+
+  test('its default is the start value, and `nullable` counts too', async () => {
+    const parts = await partsOf({ anyOf: [{ const: 'x' }, { type: 'null' }], default: 'x' })
+    expect(parts.start).toBe("{ a: 'x' }")
+    const { control } = await partsOf({ type: 'string', const: 'x', nullable: true })
+    expect(control).toBe('select')
+  })
+
+  test('an object or null has no field, and gives a warning', async () => {
+    const parts = await partsOf({ anyOf: [{ const: { b: 1 } }, { type: 'null' }] })
+    expect(parts.warnings).toEqual([expect.stringContaining('the form has no field for "a"')])
+  })
 })
 
 describe('choices of more than one kind', () => {

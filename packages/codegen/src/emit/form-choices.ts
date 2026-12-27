@@ -76,10 +76,12 @@ function choiceOf(name: string, allowed: Allowed, list: boolean): AllowedEdit {
 }
 
 /** The edit of a value that has only one allowed value, or `undefined`. */
-function constantOf({ values, constant }: Allowed): AllowedEdit | undefined {
+function constantOf({ values, constant }: Allowed, isNullable: boolean): AllowedEdit | undefined {
   const [value] = values
   // A form does not say "yes" for a person: `true` is a checkbox that must be on.
   if (values.length !== 1 || value === true) return undefined
+  // The value or `null`: a person picks one, in a list with one option and a blank.
+  if (isNullable && value !== null) return undefined
   return constant || value === null || value === false ? { kind: 'constant', value } : undefined
 }
 
@@ -115,5 +117,6 @@ export function allowedEdit(
   if (!allowed || isWhole(type, allowed, list)) return undefined
   const options = `${owner}${pascal(name)}`
   if (list) return choiceOf(options, allowed, true)
-  return constantOf(allowed) ?? checkboxOf(allowed) ?? choiceOf(options, allowed, false)
+  const isNullable = form?.nullable ?? false
+  return constantOf(allowed, isNullable) ?? checkboxOf(allowed) ?? choiceOf(options, allowed, false)
 }

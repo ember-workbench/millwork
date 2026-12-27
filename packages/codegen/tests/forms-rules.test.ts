@@ -108,11 +108,14 @@ describe('the rules of a value', () => {
     expect((await partsOf(any, { Name })).schema).toBe("{ type: ['string', 'null'], minLength: 2 }")
   })
 
-  test('a constant or null: no field, and the form accepts both', async () => {
-    const parts = await partsOf(orNull({ const: 'x' }))
-    expect(parts.schema).toBe("{ enum: ['x', null] }")
-    expect(parts.start).toBe("{ a: 'x' }")
-    expect(parts.field).toBeUndefined()
+  test('a constant or null, also behind a $ref: a choice with one option', async () => {
+    for (const a of [orNull({ const: 'x' }), orNull(ref('X')), ref('Y')]) {
+      const parts = await partsOf(a, { X: { const: 'x' }, Y: orNull(ref('X')) })
+      expect(parts.schema).toBe("{ enum: ['x', null] }")
+      expect(parts.start).toBe('{ a: null }')
+      expect(parts.field).toContain('@control="select"')
+      expect(parts.warnings).toEqual([])
+    }
   })
 
   test('null of a named value: the start value, the model and the mark', async () => {
@@ -202,6 +205,14 @@ describe('more than one part: the strictest rule', () => {
     ['an exclusive bound', both({ type: 'number', minimum: 5 }, { exclusiveMaximum: 5 })],
     ['no integer in the range', both({ type: 'integer', minimum: 1.2 }, { maximum: 1.8 })],
     ['no step in the range', both({ type: 'integer', multipleOf: 7 }, { minimum: 8, maximum: 13 })],
+    [
+      'no step above a limit',
+      both({ type: 'integer', multipleOf: 5 }, { exclusiveMinimum: 5, maximum: 9 }),
+    ],
+    [
+      'no step below a limit',
+      both({ type: 'integer', multipleOf: 5 }, { minimum: 6, exclusiveMaximum: 10 }),
+    ],
     ['lengths', both({ type: 'string', minLength: 5 }, { maxLength: 1 })],
     ['types', both({ type: 'string' }, { type: 'integer' })],
     ['a list with no value', both({ enum: [1, 2] }, { minimum: 5 })],
@@ -213,6 +224,13 @@ describe('more than one part: the strictest rule', () => {
     expect(warnings).toEqual([
       'A: the form has no field for "a"; give one in the block of the form',
     ])
+  })
+
+  test('a value that is just in the range has a field', async () => {
+    const parts = await partsOf(
+      both({ type: 'integer', multipleOf: 5 }, { minimum: 5, maximum: 9 }),
+    )
+    expect(parts.schema).toBe("{ type: 'integer', minimum: 5, maximum: 9, multipleOf: 5 }")
   })
 
   test('one schema that no value can pass stays as it is', async () => {
@@ -298,6 +316,10 @@ describe('a value in a part with logic', () => {
     expect(await logicOf(a, { Sku, Qty })).toEqual(schema)
   })
 
+  test('a named one keeps the order of the contract', async () => {
+    expect(Object.keys(await logicOf(ref('Sku'), { Sku }))).toEqual(Object.keys(Sku))
+  })
+
   test('OpenAPI 3.0: `nullable` next to a $ref counts, and a rule does not', async () => {
     const a = { ...ref('Qty'), nullable: true, minimum: 5 }
     expect(await logicOf(a, { Qty }, '3.0.3')).toEqual({ ...Qty, type: ['integer', 'null'] })
@@ -317,6 +339,13 @@ describe('a value with a codec', () => {
     expect(parts.schema).toBe("{ type: ['string', 'null'], pattern: '^[0-9.]+$' }")
   })
 
+  test('the type of the contract counts, and not the one of the codec', async () => {
+    const Price = { type: 'number', minimum: 1, 'x-millwork': 'codec:decimal' }
+    const parts = await partsOf(ref('Price'), { Price })
+    expect(parts.schema).toBe("{ type: 'number', minimum: 1 }")
+    expect(parts.field).toContain('@control="number"')
+  })
+
   test('money behind the same shapes stays money', async () => {
     const Money = object({ amount: { type: 'integer' }, currency: { type: 'string' } })
     for (const a of [ref('Money'), orNull(ref('Money')), { allOf: [ref('Money')] }]) {
@@ -331,6 +360,11 @@ describe('a rule that a form cannot check', () => {
     ['not', { type: 'string', not: { const: 'x' } }, '"not"'],
     ['both', { type: 'string', format: 'iri', not: {} }, '"format: iri" and "not"'],
     ['a list', { type: 'array', items: object({ b: Sku }), uniqueItems: true }, '"uniqueItems"'],
+    [
+      'a second choice',
+      { type: 'integer', oneOf: [{ minimum: 1 }], anyOf: [{ maximum: 9 }] },
+      '"anyOf"',
+    ],
   ])('%s behind a $ref gives a warning', async (_, N, rules) => {
     const { warnings } = await partsOf(ref('N'), { N })
     expect(warnings).toEqual([`A: the form does not check ${rules} of "a"`])
@@ -371,6 +405,20 @@ describe('a $ref that names itself', () => {
   })
 })
 
+test('two names for one part are not a loop', async () => {
+  const D = { allOf: [object({ d: { type: 'string' } })] }
+  const Two = (name: string) => ({ allOf: [ref('D'), object({ [name]: Sku })] })
+  const A = { allOf: [ref('B'), ref('C')] }
+  const { text } = await forms(api({ A, B: Two('b'), C: Two('c'), D }))
+  for (const name of ['b', 'c', 'd']) expect(text).toContain(`<f.Field @for="${name}"`)
+})
+
+test('an object with no type, or null, by a oneOf: the form accepts null', async () => {
+  const Place = { properties: { city: { type: 'string' } } }
+  const { text } = await partsOf({ oneOf: [ref('Place'), { type: 'null' }] }, { Place })
+  expect(text).toContain('  a: PlaceFormModel | null\n')
+})
+
 describe('a form with an optional plain value', () => {
   const one = (a: unknown, more: Record<string, unknown> = {}) =>
     forms(api({ A: object({ a, name: { type: 'string' } }, { required: ['name'] }), ...more }))
@@ -379,6 +427,7 @@ describe('a form with an optional plain value', () => {
   test.each<[string, unknown]>([
     ['a number', { type: 'integer' }],
     ['a text with a rule', { type: 'string', minLength: 2 }],
+    ['a text with a pattern', { type: 'string', pattern: '^x' }],
     ['a text with a format', { type: 'string', format: 'date' }],
     ['a text with a format that can be null', { type: ['string', 'null'], format: 'date' }],
     ['a named text with a rule', ref('Sku')],
@@ -394,6 +443,7 @@ describe('a form with an optional plain value', () => {
 
   test.each<[string, unknown]>([
     ['a text with no rule', { type: 'string' }],
+    ['a text with a pattern that an empty text matches', { type: 'string', pattern: '^x?$' }],
     ['a number that can be null', { type: ['integer', 'null'] }],
     ['a checkbox', { type: 'boolean' }],
     ['radio buttons', { type: 'string', enum: ['a', 'b'] }],
@@ -409,7 +459,9 @@ describe('a form with an optional plain value', () => {
     })
     const code = { properties: { code: { type: 'string', minLength: 2 } } }
     const constant = { properties: { code: { const: 'x' } } }
-    for (const part of [code, constant])
+    const nullable = { ...orNull({ type: 'string', minLength: 2 }) }
+    const required = { properties: { code: nullable }, required: ['code'] }
+    for (const part of [code, constant, required])
       expect((await forms(api(logic(part)))).text).toContain('clearedSchema<AFormModel>')
     expect((await forms(api(logic({ ...code, required: ['code'] })))).text).not.toContain(
       'clearedSchema',
