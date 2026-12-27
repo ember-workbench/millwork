@@ -426,6 +426,21 @@ describe('an optional checkbox that must be on', () => {
     expect(await form.submit(reset)).toEqual(['news'])
   })
 
+  test('off in a copy of the model: the server can have "on", so it is an error', async () => {
+    const form = await formOf(object({ news }))
+    const server: Json = { news: true }
+    form.write(server, 'news', false)
+    const copy = { ...server }
+    form.write(copy, 'news', true)
+    form.write(copy, 'news', false)
+    expect(await form.submit(copy)).toEqual(['news'])
+    // `null` of the app says "off" too.
+    const empty: Json = { news: null }
+    form.write(empty, 'news', true)
+    form.write(empty, 'news', false)
+    expect(await form.submit(empty)).toEqual({})
+  })
+
   test('a save that runs, and a save that fails', async () => {
     const form = await formOf(object({ news }))
     const model: Json = {}

@@ -118,13 +118,13 @@ true for money and for a union.
 **What `@onSubmit` gets from a form with such a group.** It gets a copy of the model. The form
 remembers only the groups and lists that it made itself.
 
-| Value in the form                                            | In the JSON                                                                                                                       |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Not empty, also `false` and `0`                              | That value, or the form shows an error                                                                                            |
-| An empty text, number, choice or list (`''`, `null`, `[]`)   | The empty value. When the contract refuses it: `null`. **Left out** when the contract refuses both                                |
-| A group that the form made, with only its start values       | Left out, or `null` when the model had `null`. When the contract requires it, the form shows the errors                           |
-| A group of the model, or one that a save sent, now empty     | The group with its empty values. When the contract refuses it: `null`. **Left out** when it refuses both                          |
-| A checkbox that is off, but the contract accepts only `true` | `null` when the contract accepts it. **Left out** when it was not `true` before a person changed it. Else the form shows an error |
+| Value in the form                                            | In the JSON                                                                                                                     |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Not empty, also `false` and `0`                              | That value, or the form shows an error                                                                                          |
+| An empty text, number, choice or list (`''`, `null`, `[]`)   | The empty value. When the contract refuses it: `null`. **Left out** when the contract refuses both                              |
+| A group that the form made, with only its start values       | Left out, or `null` when the model had `null`. When the contract requires it, the form shows the errors                         |
+| A group of the model, or one that a save sent, now empty     | The group with its empty values. When the contract refuses it: `null`. **Left out** when it refuses both                        |
+| A checkbox that is off, but the contract accepts only `true` | `null` when the contract accepts it. **Left out** when it had no value before a person changed it. Else the form shows an error |
 
 These rules are the same before and after a save, and for a value that the app writes into the
 open model. When nobody changes the form and the contract accepts the model, the JSON is the JSON
@@ -161,6 +161,8 @@ Know these points before you use a form with a group that can be empty:
   the app writes into an object that the form made, and that a person clears again.
 - A deep copy of an open model also has the groups that the form made. In the copy, they are data.
   A shallow copy (`{ ...model }`) keeps the same groups.
+- Do not give the form a copy of its open model. The form does not know what a person did in the
+  first object, so it can show an error at a checkbox that must be on, and that is off again.
 - The model must be a plain object. In a class with `@tracked` fields, or in a `trackedObject`, a
   group with no value stops the render.
 - Formwright 4.4.0 can show the error of a refused empty value at the choice of the option, when
@@ -197,8 +199,8 @@ the number `1`.
   because the form does not pick one for a person.
 - `const: true` is a checkbox that must be on, because a form does not say "yes" for a person. When
   the value is optional, a person can turn the checkbox on and off again. The form then leaves the
-  value out, but not when the server has `true`: the contract has no way to say "no", so the form
-  shows an error.
+  value out, but only when the model had no value before that. The server can have `true`, and the
+  contract has no way to say "no", so the form shows an error.
 
 Codegen also gives a warning for each property that a form cannot show, and for a schema with logic
 that does not accept the `null` of the contract. Examples are a list of text, an `enum` with an

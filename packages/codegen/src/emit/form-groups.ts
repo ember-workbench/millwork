@@ -118,10 +118,13 @@ const tickAdapter: typeof pojoAdapter = {
   },
 }
 
-/** \`true\` for a checkbox that a person turned on and off again: no value says the same. */
+/**
+ * \`true\` for a checkbox with no value that a person turned on and off again: no value says the
+ * same. \`false\` before that can come from a person who turned off the \`true\` of the server.
+ */
 const isOffAgain = (parent: object, name: string): boolean => {
   const tick = ticks.get(parent)?.get(name)
-  return tick?.last === false && tick.before !== true
+  return tick?.last === false && (tick.before ?? null) === null
 }`
 
 /** The values that the server has after a save. The app can change the JSON, so they come first. */
