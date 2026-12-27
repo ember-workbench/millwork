@@ -163,14 +163,22 @@ function ownLogic(schema: Schema): Schema[] {
 /**
  * The logic of an object schema: `if`, `then` and `else`, the dependent properties, and a `oneOf`
  * or an `anyOf` next to its properties. Each entry is one part of an `allOf`. The logic of each
- * `allOf` part comes first.
+ * `allOf` part comes first. `open` has the schemas that the walk is in: a part that holds itself
+ * adds no logic.
  */
-export function logicOf(reader: SchemaReader, input: Schema, at: Source): Schema[] {
+export function logicOf(
+  reader: SchemaReader,
+  input: Schema,
+  at: Source,
+  open: readonly Schema[] = [],
+): Schema[] {
+  if (open.includes(input)) return []
+  const inner = [...open, input]
   const schema = reader.view(input)
   const ref = schema['$ref']
   if (is.string(ref)) {
     const target = reader.resolve(ref, at)
-    return logicOf(reader, target.schema, target.source)
+    return logicOf(reader, target.schema, target.source, inner)
   }
   const parts = (schema['allOf'] as Schema[] | undefined) ?? []
   // `dependencies` is not a map of schemas only: a list of names stays as it is.
@@ -181,5 +189,5 @@ export function logicOf(reader: SchemaReader, input: Schema, at: Source): Schema
   const own = ownLogic({ ...schema, dependencies: Object.fromEntries(legacy) }).map(part =>
     inlineSchema(reader, part, at)!,
   )
-  return [...parts.flatMap(part => logicOf(reader, part, at)), ...own]
+  return [...parts.flatMap(part => logicOf(reader, part, at, inner)), ...own]
 }

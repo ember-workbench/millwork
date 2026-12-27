@@ -257,7 +257,10 @@ export interface WalkerOptions {
   readonly keepSchemas?: boolean | undefined
 }
 
-/** Adds a schema to the open ones. A `$ref` that leads back to an open one has no end. */
+/**
+ * Adds a schema to the open ones. A `$ref` that leads back to an open one, with no object between
+ * them, has no end.
+ */
 function enter(open: Set<Schema>, schema: Schema, at: Source): void {
   if (open.has(schema)) throw new ContractError(`$ref names itself: #${at.pointer}`, at)
   open.add(schema)
@@ -268,8 +271,13 @@ export class SchemaWalker {
   readonly types = new Map<string, NamedType>()
   /** The source of each property that `flatten` took from a schema in another file. */
   private readonly propertySources = new WeakMap<object, Source>()
-  /** The schemas that `typeOf` and `flatten` are in. */
-  private readonly typing = new Set<Schema>()
+  /** The schemas that `typeOf` is in, from the last object on. */
+  private typing = new Set<Schema>()
+  /** The inline objects that `typeOf` is in: the name of each one, and the number of types before. */
+  private readonly inlined = new Map<Schema, { name: string; count: number }>()
+  /** The type names that a `$ref` asked for. Only a new type with such a name ends a walk. */
+  private readonly asked = new Set<string>()
+  /** The schemas that `flatten` is in. */
   private readonly flattening = new Set<Schema>()
 
   constructor(
@@ -554,10 +562,14 @@ export class SchemaWalker {
       ...(logic.length > 0 ? { logic } : {}),
     }
     this.types.set(name, type)
+    // The object has its name now. So a `$ref` in a field that leads back to it has an end.
+    const outer = this.typing
+    this.typing = new Set()
     for (const [prop, property] of Object.entries(propertiesOf(flat))) {
       const source = this.propertySources.get(property) ?? child(at, `/properties/${prop}`)
       type.fields.push(this.field(name, prop, { schema: property, source }, required.has(prop)))
     }
+    this.typing = outer
     return type
   }
 
@@ -639,11 +651,28 @@ export class SchemaWalker {
           of: this.typeOf(step.items, parent, singular(prop), child(at, '/items')),
         }
         break
-      case 'object':
+      case 'object': {
+        const open = this.inlined.get(input)
+        type = { kind: 'ref', name: open?.name ?? inlineName }
+        if (open && this.isRepeated(open.count, inlineName)) break
+        this.inlined.set(input, { name: inlineName, count: this.types.size })
         type = { kind: 'ref', name: this.addObject(inlineName, schema, at).name }
+        if (open) this.inlined.set(input, open)
+        else this.inlined.delete(input)
+      }
     }
     this.typing.delete(input)
     return type
+  }
+
+  /**
+   * `true` when a walk that comes back to an inline object only comes back to it again: no `$ref`
+   * asked for a type that is new since the last time.
+   */
+  private isRepeated(count: number, name: string): boolean {
+    const names = [...this.types.keys()]
+    const added = this.types.has(name) ? names.slice(count) : [...names.slice(count), name]
+    return !added.some(type => this.asked.has(type))
   }
 
   /** The name of an inline type: `x-millwork-name`, then `title`, then the parent and the field. */
@@ -709,8 +738,9 @@ export class SchemaWalker {
     if (!schema) throw new ContractError(`$ref not found: ${definition.ref}`, at)
     const codec = this.codecLeaf(schema, definition.source)
     if (codec) return codec
-    this.readNamed(name, schema, definition.source)
     const typeName = this.typeName(name, schema)
+    this.asked.add(typeName)
+    this.readNamed(name, schema, definition.source)
     if (this.types.has(typeName)) return { kind: 'ref', name: typeName }
     return this.typeOf(schema, typeName, '', definition.source)
   }
