@@ -683,6 +683,43 @@ describe('a form with no group: a value that a person clears', () => {
     expect(saved).toBe(model)
   })
 
+  test('a key with no value is not in the JSON, and the form does not stop', async () => {
+    const Row = object({ count: { type: 'integer' }, note: text }, { title: 'Row' })
+    const rows = { type: 'array', items: Row }
+    const A = object({ a: code, name: text, rows }, { required: ['name'] })
+    const form = runtimeOf((await forms(api({ A }))).text)
+    const more: Json = { id: 7 }
+    more['self'] = more
+    const model = { a: undefined, name: 'v', rows: [{ count: null, note: undefined }], more }
+    expect(await form.submit(model)).toEqual({ name: 'v', rows: [{}], more })
+    expect('a' in model).toBe(true)
+    // A required one has its error.
+    expect(await form.messages({ a: undefined, name: undefined, rows: [] })).toEqual(['Required'])
+    // A field of a class can be on its prototype.
+    class Data {
+      name = 'v'
+      get a() {
+        return undefined
+      }
+    }
+    Object.defineProperty(Data.prototype, 'a', { enumerable: true })
+    expect(await form.submit(new Data() as unknown as Json)).toEqual({ name: 'v' })
+  })
+
+  test('an error that the validator throws for another reason stays', async () => {
+    const list = { type: 'array', items: { enum: [1, 2] }, minItems: 1 }
+    const { form } = await open(code, {})
+    const broken = Object.defineProperty({}, 'a', {
+      enumerable: true,
+      get: () => {
+        throw new Error('broken')
+      },
+    })
+    await expect(form.submit(broken as Json)).rejects.toThrow('broken')
+    const hole = await open(list, {})
+    await expect(hole.form.submit({ a: [undefined] })).rejects.toThrow('not supported')
+  })
+
   test('an item of a list with a wrong value is an error', async () => {
     const list = { type: 'array', items: { enum: ['a', 'b'] }, minItems: 1 }
     const { form, model } = await open(list, { a: [''] })

@@ -109,4 +109,11 @@ module('Integration | a form with the rules of plain values', function (hooks) {
     await ui.number('perMonth').fillIn('');
     assert.deepEqual(await submit(), { ...start, newsletter: true, perMonth: null });
   });
+
+  test('a key with the value undefined does not stop the form', async function (assert) {
+    const { ui, submit } = await setup({ ...start, nickname: undefined, age: undefined });
+    assert.deepEqual(await submit(), start);
+    await ui.text('nickname').fillIn('Jo');
+    assert.deepEqual(await submit(), { ...start, nickname: 'Jo' });
+  });
 });

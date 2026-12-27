@@ -141,6 +141,11 @@ value that the contract refuses follows the table: then `@onSubmit` gets a copy 
 part with logic, `<SchemaFields>` adds an empty list for a list of objects that the model does not
 have, and the form sends it.
 
+**Give no key with the value `undefined`.** The validator of Formwright 4.4.0 throws for such a key.
+The form then does nothing at a submit, and shows no message. A reset can also write `undefined`. A
+form leaves the key out when it has a group that can be empty, or an optional value that the
+contract refuses when it is empty, such as a number. A form with none of these does not.
+
 Each form can thus leave out a value that a person cleared. An optional `integer` that cannot be
 `null` is an example, or an optional address that needs its city. The reason is always that the
 contract has no way to say "empty". With a `PUT`, the value is gone. **With a `PATCH`, the server

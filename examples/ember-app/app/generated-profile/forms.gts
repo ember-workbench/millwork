@@ -32,6 +32,20 @@ function copyOf(value: unknown): Json {
   return Object.fromEntries(names.map(name => [name, (value as Json)[name]]))
 }
 
+/**
+ * The path of each property with `undefined` in a model, as JSON. The validator throws for such a
+ * value. An item of a list stays: the list needs its place.
+ */
+function missingIn(value: unknown, path: string[] = [], seen = new Set<unknown>()): string[] {
+  if (typeof value !== 'object' || value === null || seen.has(value)) return []
+  seen.add(value)
+  return Object.entries(copyOf(value)).flatMap(([name, item]) =>
+    item === undefined && !Array.isArray(value)
+      ? [JSON.stringify([...path, name])]
+      : missingIn(item, [...path, name], seen),
+  )
+}
+
 /** The path of an issue when it names an empty property, as JSON. An item of a list stays. */
 function placesOf(model: unknown, path: readonly unknown[]): string[] {
   const names = path.map(part => String((part as { key?: unknown }).key ?? part))
@@ -73,7 +87,15 @@ function clearedSchema<M extends object>(schema: Json, options: { context: objec
     const refused = new Map<string, number>()
     for (;;) {
       const json = jsonOf(model, refused) as M
-      const result = await rules.validate(json)
+      let result
+      try {
+        result = await rules.validate(json)
+      } catch (error) {
+        const missing = missingIn(json)
+        if (missing.length === 0) throw error
+        missing.forEach(place => refused.set(place, 2))
+        continue
+      }
       const found = (result.issues ?? []).flatMap(({ path }) => placesOf(model, path ?? []))
       const places = [...new Set(found)].filter(place => (refused.get(place) ?? 0) < 3)
       if (places.length === 0) return { json, result }

@@ -70,6 +70,8 @@ function issuesIn(schema: Json, value: Json, path: Issue['path']): Issue[] {
 
 function issuesOf(schema: unknown, value: unknown, path: Issue['path'] = []): Issue[] {
   if (!isJson(schema)) return []
+  // The validator of Formwright 4.4.0 does this, and its form then does nothing.
+  if (value === undefined) throw new Error('Instances of "undefined" type are not supported.')
   if (refuses(schema, value)) return [{ message: 'Wrong', path }]
   const options = list(schema['anyOf'] ?? schema['oneOf']).map(part => issuesOf(part, value, path))
   const isIf = isJson(schema['if']) && issuesOf(schema['if'], value).length === 0
@@ -79,7 +81,8 @@ function issuesOf(schema: unknown, value: unknown, path: Issue['path'] = []): Is
     ...(options.length > 0 && options.every(issues => issues.length > 0) ? options[0]! : []),
     ...(isJson(value) ? issuesIn(schema, value, path) : []),
     ...(Array.isArray(value)
-      ? value.flatMap((item, i) => issuesOf(schema['items'], item, [...path, i]))
+      ? // The validator also reads a hole of a list.
+        [...value].flatMap((item, i) => issuesOf(schema['items'], item, [...path, i]))
       : []),
   ]
 }

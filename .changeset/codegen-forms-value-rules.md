@@ -15,4 +15,5 @@ The forms of `formwright-forms` have the rules of a value that has more than one
 - A person can turn an optional `const: true` checkbox on and off again. The form leaves the value out. It showed an error that a person could not remove.
 - An open form accepts a new `@model` that has no object for a union, or for an object in a part with logic. The page stopped before.
 - An empty optional list that another empty value requires does not stop the form.
+- A form with a value that a person can clear leaves out a key with the value `undefined`. Such a key stopped the submit with no message.
 - For each target: a `$ref` that leads only to itself stops the run with a clear error, and not with "Maximum call stack size exceeded".
