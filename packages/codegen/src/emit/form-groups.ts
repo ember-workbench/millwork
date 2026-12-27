@@ -27,6 +27,10 @@ export function hasNullBranch(schema: Json): boolean {
 /** A test of a property of the contract, and if the schema around it requires the property. */
 export type RawTest = (schema: Json, isRequired: boolean) => boolean
 
+/** `true` for a checkbox that must be on, and that the contract can leave out. */
+export const isRawTick: RawTest = ({ const: value, enum: values }, isRequired) =>
+  !isRequired && (value === true || (is.array(values) && values.every(item => item === true)))
+
 /** `true` for an object that the contract can leave out. */
 export const isRawGroup: RawTest = (schema, isRequired) => !isRequired && isRawObject(schema)
 
@@ -65,6 +69,9 @@ export const LIST_OF = `<M extends object, K extends string & keyof M>(
 export const GROUP_HELPERS = [
   'made',
   'hidden',
+  'ticks',
+  'tickAdapter',
+  'isOffAgain',
   'LEFT_OUT',
   'isJson',
   'isGroup',
@@ -90,8 +97,45 @@ export const GROUP_HELPERS = [
   'groupedSchema',
 ] as const
 
-/** The source of the helpers. */
-export const GROUP_SOURCE = `/** A JSON object. */
+/** The helper of a form with an optional checkbox that must be on. */
+const TICK_SOURCE = `/**
+ * The checkboxes that a person changed: the value before that, and the last value of the person.
+ * After a save, \`before\` is the value in the JSON.
+ */
+const ticks = new WeakMap<object, Map<string, { before: unknown; last: unknown }>>()
+
+/** \`pojoAdapter\`, and it remembers the first value of a checkbox that a person changes. */
+const tickAdapter: typeof pojoAdapter = {
+  ...pojoAdapter,
+  set(model, name, value) {
+    const known = ticks.get(model) ?? new Map()
+    const before = pojoAdapter.get(model, name)
+    const tick = known.get(name)
+    // The app can write a value between two changes of a person.
+    if (tick && tick.last === before) tick.last = value
+    else if (typeof value === 'boolean') ticks.set(model, known.set(name, { before, last: value }))
+    pojoAdapter.set(model, name, value)
+  },
+}
+
+/** \`true\` for a checkbox that a person turned on and off again: no value says the same. */
+const isOffAgain = (parent: object, name: string): boolean => {
+  const tick = ticks.get(parent)?.get(name)
+  return tick?.last === false && tick.before !== true
+}`
+
+/** The values that the server has after a save. The app can change the JSON, so they come first. */
+const TICK_SENT = `    const ticked = [...sent].flatMap(([object, json]) =>
+      [...(ticks.get(object as object) ?? [])].map(([name, tick]) => [tick, (json as Json)[name]] as const),
+    )
+`
+
+/** After a save, the value in the JSON is the value before the next change. */
+const TICK_SAVED = `    ticked.forEach(([tick, value]) => (tick.before = value))
+`
+
+/** The first helpers: what the form remembers, and what a value and its schemas say. */
+const START_SOURCE = `/** A JSON object. */
 type Json = Record<string, unknown>
 
 /** The groups and lists that the form made, until a save sends them. \`had\` was in their place. */
@@ -168,9 +212,10 @@ const isConstant = (value: unknown, schemas: readonly Json[]): boolean =>
 
 /** \`true\` for a checkbox that does not accept \`false\`. */
 const isMustBeOn = (schemas: readonly Json[]): boolean =>
-  schemas.some(schema => schema['const'] === true || [schema['enum']].flat().includes(true))
+  schemas.some(schema => schema['const'] === true || [schema['enum']].flat().includes(true))`
 
-/**
+/** The helper that knows if a group says something. */
+const filledSource = (mustBeOn: string): string => `/**
  * \`true\` when a group says something. In a group that the form made, that is a value that is not
  * its start value: a checkbox that a person turns on and off again says nothing. In a group of the
  * app, \`offCounts\` tells if a checkbox that is off says something.
@@ -187,11 +232,12 @@ function isFilled(group: Json, schemas: readonly Json[], offCounts = made.has(gr
       return (start && !made.has(value)) || isFilled(value, parts, offCounts)
     if (start)
       return !isSame(value, start[name]) && !(isOff && (isBlank(start[name], parts) || !offCounts))
-    return parts.length > 0 && !isConstant(value, parts) && (!isOff || offCounts || isMustBeOn(parts))
+    return parts.length > 0 && !isConstant(value, parts) && (!isOff || offCounts || ${mustBeOn})
   })
-}
+}`
 
-/** Remembers a group or a list that the form made, and each group in it. */
+/** The helpers that make a group and remember it. */
+const KEEP_SOURCE = `/** Remembers a group or a list that the form made, and each group in it. */
 function keep(value: unknown, had?: unknown): void {
   if (typeof value !== 'object' || value === null) return
   made.set(value, { start: structuredClone(value), had })
@@ -229,9 +275,10 @@ function groupOf<M extends object, K extends keyof M>(
   // A plain write: \`set\` in a render is an error.
   model[name] = group
   return group
-}
+}`
 
-/**
+/** The helper that knows what can be in place of a value. `off` is for a checkbox that is off. */
+const insteadSource = (off: string): string => `/**
  * What the JSON can have in place of a value, in the order to try. The value as it is always comes
  * first, less for a group or a list that the form made and that nobody filled. A list that is not
  * empty, a text, a number and a group that says something have nothing in their place.
@@ -251,13 +298,14 @@ function insteadOf(parent: Json, name: string, schemas: readonly Json[]): unknow
   if (isBlank(value, schemas)) return [value, null, LEFT_OUT]
   if (value !== false || isListed(value, schemas)) return []
   // Only \`null\` can say that a checkbox is off, when the contract refuses \`false\`.
-  return made.has(parent) ? [value, null, LEFT_OUT] : [value, null]
-}
+  return ${off}
+}`
 
-/** A place in the JSON with an empty value: what is there after the schema refuses this try. */
+/** The helpers that write the JSON of a model. */
+const JSON_SOURCE = `/** A place in the JSON with an empty value: what is there after the schema refuses this try. */
 interface Place {
-  /** \`true\` for a group or a list. */
-  isObject: boolean
+  /** 0 for a value, 1 for a group or a list, and 2 for one that the form made. */
+  rank: number
   next: unknown
 }
 
@@ -267,14 +315,18 @@ interface Draft {
   refused: ReadonlyMap<string, number>
   /** The places that have more tries. */
   open: Map<string, Place>
-  /** The groups and lists of the model that are in the JSON. */
-  sent: Set<unknown>
+  /** The groups and lists of the model that are in the JSON, and what the JSON has for each. */
+  sent: Map<unknown, unknown>
 }
 
 /** The JSON of a model: a copy with something else in place of an empty value. */
 function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent }: Draft): unknown {
   const copy = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
-    sent.add(value)
+    const json = copyOf(value, schemas, path)
+    sent.set(value, json)
+    return json
+  }
+  const copyOf = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
     if (Array.isArray(value)) {
       const items = itemsOf(schemas)
       return value.map((item, index) => copy(item, items, [...path, String(index)]))
@@ -293,8 +345,8 @@ function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent 
     const tries = insteadOf(parent, name, schemas)
     const place = JSON.stringify(path)
     const next = refused.get(place) ?? 0
-    const isObject = typeof value === 'object' && value !== null
-    if (next < tries.length) open.set(place, { isObject, next: tries[next + 1] })
+    const rank = typeof value !== 'object' || value === null ? 0 : made.has(value) ? 2 : 1
+    if (next < tries.length) open.set(place, { rank, next: tries[next + 1] })
     const found = next < tries.length ? tries[next] : value
     return found === value ? copy(value, schemas, path) : found
   }
@@ -314,9 +366,10 @@ function placeOf(path: readonly unknown[], open: ReadonlyMap<string, Place>): st
   if (smallest.every(place => open.get(place)?.next !== LEFT_OUT)) return smallest
   const groups = places.filter(place => open.get(place)?.next === null)
   return groups.length > 0 ? groups.slice(-1) : smallest
-}
+}`
 
-/**
+/** The validator of the form. `before` and `after` are lines around a save. */
+const schemaSource = (before = '', after = ''): string => `/**
  * \`jsonSchema()\` for a form with a group that can be empty. It validates the JSON of the form, and
  * \`saver\` gives that JSON to \`@onSubmit\`. The schema decides what an empty value becomes: when it
  * refuses one try, the next one comes, and the value as it is comes last.
@@ -327,23 +380,24 @@ function groupedSchema<M extends object>(schema: Json, options: { context: objec
   const settle = async (model: unknown) => {
     const refused = new Map<string, number>()
     for (;;) {
-      const draft: Draft = { refused, open: new Map(), sent: new Set() }
+      const draft: Draft = { refused, open: new Map(), sent: new Map() }
       const json = jsonOf(model, schemas, draft) as M
       const result = await rules.validate(json)
       const places = (result.issues ?? []).flatMap(({ path }) => placeOf(path ?? [], draft.open))
       if (places.length === 0) return { json, result, sent: draft.sent }
-      // The cleared values first: a rule can require a group or a list because of such a value.
-      const values = places.filter(place => !draft.open.get(place)?.isObject)
-      const next = new Set(values.length > 0 ? values : places)
+      // The empty values first: a rule can require a group or a list because of such a value.
+      const rankOf = (place: string) => draft.open.get(place)?.rank ?? 0
+      const first = [0, 1, 2].find(rank => places.some(place => rankOf(place) === rank))
+      const next = new Set(places.filter(place => rankOf(place) === first))
       next.forEach(place => refused.set(place, (refused.get(place) ?? 0) + 1))
     }
   }
   /** Saves the JSON. After that, the groups in it are data. A save that fails changes nothing. */
   const saveWith = async (model: M, save: (json: M) => unknown) => {
     const { json, sent } = await settle(model)
-    const saved = await save(json)
-    sent.forEach(group => made.delete(group as object))
-    return saved
+${before}    const saved = await save(json)
+    sent.forEach((_, group) => made.delete(group as object))
+${after}    return saved
   }
   return {
     '~standard': { ...rules, validate: async (model: unknown) => (await settle(model)).result },
@@ -352,12 +406,37 @@ function groupedSchema<M extends object>(schema: Json, options: { context: objec
   }
 }`
 
-/** The source of the helper of a form with a `<SchemaFields>`. */
+/** The source of the helpers of a form with a group that can be empty. */
+const GROUP_SOURCE = [
+  START_SOURCE,
+  filledSource('isMustBeOn(parts)'),
+  KEEP_SOURCE,
+  insteadSource('[value, null]'),
+  JSON_SOURCE,
+  schemaSource(),
+].join('\n\n')
+
+/** The same for a module with an optional checkbox that must be on. */
+const GROUP_TICK_SOURCE = [
+  START_SOURCE,
+  TICK_SOURCE,
+  filledSource('(isMustBeOn(parts) && !isOffAgain(group, name))'),
+  KEEP_SOURCE,
+  insteadSource('isOffAgain(parent, name) ? [value, null, LEFT_OUT] : [value, null]'),
+  JSON_SOURCE,
+  schemaSource(TICK_SENT, TICK_SAVED),
+].join('\n\n')
+
+/** The source of the helpers. `hasTicks` is for a form with an optional checkbox that must be on. */
+export const groupSource = (hasTicks: boolean): string =>
+  hasTicks ? GROUP_TICK_SOURCE : GROUP_SOURCE
+
+/** The source of the helper of a form with a `<SchemaFields>`, next to the helpers of a group. */
 export const FILL_SOURCE = `/**
- * Gives a model the objects and lists that \`<SchemaFields>\` needs, before that component does it:
- * so the form knows that it made them.
+ * A model with the objects and lists that \`<SchemaFields>\` needs. That component makes them only
+ * for its first model. The form does it before, so it also knows that it made them.
  */
-function fill(model: object, schema: Json): Json {
+function fill<M extends object>(model: M, ...schemas: Json[]): M {
   const walk = (value: Json, fields: ReturnType<typeof fieldsOf>) => {
     for (const field of fields.filter(({ kind }) => kind !== 'field')) {
       const had = value[field.key]
@@ -370,6 +449,16 @@ function fill(model: object, schema: Json): Json {
       }
     }
   }
-  walk(model as Json, fieldsOf(schema))
-  return schema
+  schemas.forEach(schema => walk(model as Json, fieldsOf(schema)))
+  return model
+}`
+
+/** The same for a module with no helpers of a group. */
+export const PLAIN_FILL_SOURCE = `/**
+ * A model with the objects and lists that \`<SchemaFields>\` needs. That component makes them only
+ * for its first model.
+ */
+function fill<M extends object>(model: M, ...schemas: object[]): M {
+  schemas.forEach(schema => fillContainers(model, fieldsOf(schema)))
+  return model
 }`

@@ -12,4 +12,7 @@ The forms of `formwright-forms` have the rules of a value that has more than one
 - When a person clears an optional value and the contract refuses the empty value, `@onSubmit` gets `null` in its place, or no value. The form showed an error before.
 - Codegen gives a warning for a rule that such a form does not check.
 - A `pattern` that JavaScript cannot read, such as `(?i)^x`, gives a warning. It stopped the form at each submit.
+- A person can turn an optional `const: true` checkbox on and off again. The form leaves the value out. It showed an error that a person could not remove.
+- An open form accepts a new `@model` that has no object for a union, or for an object in a part with logic. The page stopped before.
+- An empty optional list that another empty value requires does not stop the form.
 - For each target: a `$ref` that leads only to itself stops the run with a clear error, and not with "Maximum call stack size exceeded".

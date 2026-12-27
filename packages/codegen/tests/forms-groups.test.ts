@@ -222,7 +222,7 @@ describe('a schema with logic that can be null', () => {
   test('nullable: the form shows the branches, and a warning says that it refuses null', async () => {
     const a = { 'x-millwork': 'codec:latlng', oneOf: [B, C], nullable: true }
     const { text, warnings } = await one(a, true)
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aA}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aA}} />')
     expect(warnings).toEqual([expect.stringContaining('A: the form does not accept null for "a"')])
     expect((await one(a, false)).warnings).toEqual([])
   })

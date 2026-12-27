@@ -118,6 +118,14 @@ describe('the rules of a value', () => {
     }
   })
 
+  test('a oneOf with only null in two options: no value passes, so there is no field', async () => {
+    const parts = await partsOf({ oneOf: [{ type: 'null' }, { const: null }] })
+    expect(parts.schema).toBeUndefined()
+    expect(parts.warnings).toEqual([
+      'A: the form has no field for "a"; give one in the block of the form',
+    ])
+  })
+
   test('null of a named value: the start value, the model and the mark', async () => {
     const parts = await partsOf(ref('N'), { N: { type: ['string', 'null'] } })
     expect(parts.start).toBe('{ a: null }')

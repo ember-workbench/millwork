@@ -230,6 +230,22 @@ describe('an empty value goes as it is, else as null, else it is left out', () =
     expect(await form.submit(model)).toEqual(json)
   })
 
+  test('an empty list of the model that requires a list of the form: both are left out', async () => {
+    const lines = { type: 'array', items: object({ sku: text }, { title: 'Line' }), minItems: 1 }
+    const count = { type: 'integer' }
+    for (const [code, empty] of [
+      [{ ...names, minItems: 1 }, []],
+      [count, null],
+    ] as const) {
+      const A = object({ code, lines, b: Prefs }, { dependentRequired: { code: ['lines'] } })
+      const form = runtimeOf((await forms(api({ A }))).text)
+      const model: Json = { code: empty }
+      form.groupOf(model, 'b')
+      form.fill(model)
+      expect(await form.submit(model)).toEqual({})
+    }
+  })
+
   test('a cleared text that required a list: both are left out', async () => {
     const lines = { type: 'array', items: object({ sku: text }, { title: 'Line' }), minItems: 1 }
     const code = { type: 'string', minLength: 2 }
@@ -243,6 +259,16 @@ describe('an empty value goes as it is, else as null, else it is left out', () =
     expect(await form.submit(model)).toEqual(['lines'])
     model['code'] = ''
     expect(await form.submit(model)).toEqual({})
+  })
+
+  test('a cleared number goes first: the empty list that it made wrong stays', async () => {
+    const then = { properties: { tags: { minItems: 1 } } }
+    const A = object(
+      { count: { type: 'integer' }, tags: names, b: Prefs },
+      { if: { required: ['count'] }, then },
+    )
+    const form = runtimeOf((await forms(api({ A }))).text)
+    expect(await form.submit({ count: null, tags: [] })).toEqual({ tags: [] })
   })
 
   test('null of a group comes before an old value that stays on the server', async () => {
@@ -352,10 +378,6 @@ describe('a value that a person sets', () => {
     const nullable = await open(D, { a: { yes: true } })
     nullable.form.groupOf(nullable.model, 'a')['yes'] = false
     expect(await nullable.form.submit(nullable.model)).toEqual({ a: { yes: null } })
-    // The form made this group, so it knows that the checkbox had no value.
-    const fresh = await open(C, {})
-    Object.assign(fresh.form.groupOf(fresh.model, 'a'), { yes: false, city: 'Oslo' })
-    expect(await fresh.form.submit(fresh.model)).toEqual({ a: { city: 'Oslo' } })
   })
 
   test('a new group with a value has its start values too', async () => {
@@ -364,6 +386,119 @@ describe('a value that a person sets', () => {
     const group = form.groupOf(model, 'a', () => ({ count: 3, on: false }))
     group['nick'] = 'x'
     expect(await form.submit(model)).toEqual({ a: { count: 3, on: false, nick: 'x' } })
+  })
+})
+
+describe('an optional checkbox that must be on', () => {
+  const news = { const: true }
+  const formOf = async (A: object) => runtimeOf((await forms(api({ A }))).text)
+
+  test('a person turns it on and off again: it is left out, also in the next save', async () => {
+    const form = await formOf(object({ news, name: text }))
+    const model: Json = { name: 'v' }
+    form.write(model, 'news', true)
+    form.write(model, 'news', false)
+    expect(await form.submit(model)).toEqual({ name: 'v' })
+    expect(await form.submit(model)).toEqual({ name: 'v' })
+    form.write(model, 'news', true)
+    expect(await form.submit(model)).toEqual({ name: 'v', news: true })
+    form.write(model, 'news', false)
+    expect(await form.submit(model)).toEqual(['news'])
+  })
+
+  test('off is an error when the app or a save gave "on"', async () => {
+    const form = await formOf(object({ news }))
+    const server: Json = { news: true }
+    form.write(server, 'news', false)
+    expect(await form.submit(server)).toEqual(['news'])
+    // The app writes the value after a person changed it.
+    const late: Json = {}
+    form.write(late, 'news', true)
+    form.write(late, 'news', false)
+    late['news'] = true
+    form.write(late, 'news', false)
+    expect(await form.submit(late)).toEqual(['news'])
+    // The app gives `false`: no person changed it.
+    expect(await form.submit({ news: false })).toEqual(['news'])
+    const reset: Json = {}
+    form.write(reset, 'news', true)
+    reset['news'] = false
+    expect(await form.submit(reset)).toEqual(['news'])
+  })
+
+  test('a save that runs, and a save that fails', async () => {
+    const form = await formOf(object({ news }))
+    const model: Json = {}
+    form.write(model, 'news', true)
+    const offline = form.submit(model, () => Promise.reject(new Error('offline')))
+    await expect(offline).rejects.toThrow('offline')
+    form.write(model, 'news', false)
+    expect(await form.submit(model)).toEqual({})
+    form.write(model, 'news', true)
+    const { save, end } = slowSave()
+    const first = form.submit(model, save)
+    await new Promise(resolve => setTimeout(resolve))
+    form.write(model, 'news', false)
+    end()
+    expect(await first).toEqual({ news: true })
+    expect(await form.submit(model)).toEqual(['news'])
+  })
+
+  test('a change while the form checks the model: the value in the JSON counts', async () => {
+    const form = await formOf(object({ news }))
+    const model: Json = {}
+    form.write(model, 'news', true)
+    const first = form.save(model, json => json)
+    form.write(model, 'news', false)
+    expect(await first).toEqual({ news: true })
+    expect(await form.submit(model)).toEqual(['news'])
+  })
+
+  test('in a group: the rules are the same after a save, and the group can go away', async () => {
+    const Box = object(
+      { news, code: { ...text, minLength: 2 } },
+      { title: 'Box', required: ['code'] },
+    )
+    const form = await formOf(object({ box: orNull(Box) }))
+    const model: Json = {}
+    const box = form.groupOf(model, 'box')
+    form.write(box, 'news', true)
+    form.write(box, 'news', false)
+    expect(await form.submit(model)).toEqual({})
+    form.write(box, 'code', 'xy')
+    expect(await form.submit(model)).toEqual({ box: { code: 'xy' } })
+    expect(await form.submit(model)).toEqual({ box: { code: 'xy' } })
+    form.write(box, 'code', '')
+    expect(await form.submit(model)).toEqual({ box: null })
+  })
+
+  test('in a part with logic, and only a form with such a checkbox has the adapter', async () => {
+    const then = { properties: { news } }
+    const A = object({ on: flag }, { if: { required: ['on'] }, then })
+    const { text: source } = await forms(api({ A }))
+    expect(source).toContain('@adapter={{tickAdapter}}')
+    const model: Json = { on: true }
+    const form = runtimeOf(source)
+    form.write(model, 'news', true)
+    form.write(model, 'news', false)
+    expect(await form.submit(model)).toEqual({ on: true })
+    const logicOf = (value: object, more = {}) =>
+      object({ on: flag }, { if: { required: ['on'] }, then: { properties: { value }, ...more } })
+    const listed = await forms(api({ A: logicOf({ enum: [true] }) }))
+    expect(listed.text).toContain('@adapter={{tickAdapter}}')
+    const others = [
+      object({ news }, { required: ['news'] }),
+      object({ news }, { properties: { a: Prefs } }),
+      // `null` says that it is off.
+      object({ news: { enum: [true, null] } }),
+      logicOf({ enum: [true, false] }),
+      logicOf(news, { required: ['value'] }),
+    ]
+    for (const A of others) {
+      const other = await forms(api({ A }))
+      expect(other.text).toContain('@adapter={{pojoAdapter}}')
+      expect(other.text).not.toContain('tickAdapter')
+    }
   })
 })
 

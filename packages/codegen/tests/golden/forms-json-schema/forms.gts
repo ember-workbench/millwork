@@ -178,13 +178,13 @@ function insteadOf(parent: Json, name: string, schemas: readonly Json[]): unknow
   if (isBlank(value, schemas)) return [value, null, LEFT_OUT]
   if (value !== false || isListed(value, schemas)) return []
   // Only `null` can say that a checkbox is off, when the contract refuses `false`.
-  return made.has(parent) ? [value, null, LEFT_OUT] : [value, null]
+  return [value, null]
 }
 
 /** A place in the JSON with an empty value: what is there after the schema refuses this try. */
 interface Place {
-  /** `true` for a group or a list. */
-  isObject: boolean
+  /** 0 for a value, 1 for a group or a list, and 2 for one that the form made. */
+  rank: number
   next: unknown
 }
 
@@ -194,14 +194,18 @@ interface Draft {
   refused: ReadonlyMap<string, number>
   /** The places that have more tries. */
   open: Map<string, Place>
-  /** The groups and lists of the model that are in the JSON. */
-  sent: Set<unknown>
+  /** The groups and lists of the model that are in the JSON, and what the JSON has for each. */
+  sent: Map<unknown, unknown>
 }
 
 /** The JSON of a model: a copy with something else in place of an empty value. */
 function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent }: Draft): unknown {
   const copy = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
-    sent.add(value)
+    const json = copyOf(value, schemas, path)
+    sent.set(value, json)
+    return json
+  }
+  const copyOf = (value: unknown, schemas: readonly Json[], path: string[]): unknown => {
     if (Array.isArray(value)) {
       const items = itemsOf(schemas)
       return value.map((item, index) => copy(item, items, [...path, String(index)]))
@@ -220,8 +224,8 @@ function jsonOf(model: unknown, schemas: readonly Json[], { refused, open, sent 
     const tries = insteadOf(parent, name, schemas)
     const place = JSON.stringify(path)
     const next = refused.get(place) ?? 0
-    const isObject = typeof value === 'object' && value !== null
-    if (next < tries.length) open.set(place, { isObject, next: tries[next + 1] })
+    const rank = typeof value !== 'object' || value === null ? 0 : made.has(value) ? 2 : 1
+    if (next < tries.length) open.set(place, { rank, next: tries[next + 1] })
     const found = next < tries.length ? tries[next] : value
     return found === value ? copy(value, schemas, path) : found
   }
@@ -254,14 +258,15 @@ function groupedSchema<M extends object>(schema: Json, options: { context: objec
   const settle = async (model: unknown) => {
     const refused = new Map<string, number>()
     for (;;) {
-      const draft: Draft = { refused, open: new Map(), sent: new Set() }
+      const draft: Draft = { refused, open: new Map(), sent: new Map() }
       const json = jsonOf(model, schemas, draft) as M
       const result = await rules.validate(json)
       const places = (result.issues ?? []).flatMap(({ path }) => placeOf(path ?? [], draft.open))
       if (places.length === 0) return { json, result, sent: draft.sent }
-      // The cleared values first: a rule can require a group or a list because of such a value.
-      const values = places.filter(place => !draft.open.get(place)?.isObject)
-      const next = new Set(values.length > 0 ? values : places)
+      // The empty values first: a rule can require a group or a list because of such a value.
+      const rankOf = (place: string) => draft.open.get(place)?.rank ?? 0
+      const first = [0, 1, 2].find(rank => places.some(place => rankOf(place) === rank))
+      const next = new Set(places.filter(place => rankOf(place) === first))
       next.forEach(place => refused.set(place, (refused.get(place) ?? 0) + 1))
     }
   }
@@ -269,7 +274,7 @@ function groupedSchema<M extends object>(schema: Json, options: { context: objec
   const saveWith = async (model: M, save: (json: M) => unknown) => {
     const { json, sent } = await settle(model)
     const saved = await save(json)
-    sent.forEach(group => made.delete(group as object))
+    sent.forEach((_, group) => made.delete(group as object))
     return saved
   }
   return {
@@ -464,18 +469,11 @@ const orderSchema = {
   allOf: [orderPayment],
 }
 
-/** The choices of OrderState. */
-const orderStateOptions = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'shipped', label: 'Shipped' },
-  { value: 'cancelled', label: 'Cancelled' },
-]
-
 /**
- * Gives a model the objects and lists that `<SchemaFields>` needs, before that component does it:
- * so the form knows that it made them.
+ * A model with the objects and lists that `<SchemaFields>` needs. That component makes them only
+ * for its first model. The form does it before, so it also knows that it made them.
  */
-function fill(model: object, schema: Json): Json {
+function fill<M extends object>(model: M, ...schemas: Json[]): M {
   const walk = (value: Json, fields: ReturnType<typeof fieldsOf>) => {
     for (const field of fields.filter(({ kind }) => kind !== 'field')) {
       const had = value[field.key]
@@ -488,9 +486,16 @@ function fill(model: object, schema: Json): Json {
       }
     }
   }
-  walk(model as Json, fieldsOf(schema))
-  return schema
+  schemas.forEach(schema => walk(model as Json, fieldsOf(schema)))
+  return model
 }
+
+/** The choices of OrderState. */
+const orderStateOptions = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'shipped', label: 'Shipped' },
+  { value: 'cancelled', label: 'Cancelled' },
+]
 
 /** The arguments and the block of `<OrderForm>`. */
 export interface OrderFormSignature {
@@ -508,7 +513,7 @@ export class OrderForm extends Component<OrderFormSignature> {
 
   <template>
     <Form
-      @model={{@model}}
+      @model={{fill @model orderPayment}}
       @name={{@name}}
       @adapter={{pojoAdapter}}
       @validator={{this.validator}}
@@ -573,7 +578,7 @@ export class OrderForm extends Component<OrderFormSignature> {
         <l2.Add />
         <l2.Errors />
       </f.List>
-      <SchemaFields @form={{f}} @schema={{fill f.state.model orderPayment}} />
+      <SchemaFields @form={{f}} @schema={{orderPayment}} />
       <f.Form
         @model={{f.state.model.customer}}
         @name="customer"

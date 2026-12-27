@@ -29,13 +29,15 @@ import {
 import {
   FILL_SOURCE,
   GROUP_HELPERS,
-  GROUP_SOURCE,
+  groupSource,
   hasNullBranch,
   hasRaw,
   isRawGroup,
   isRawObject,
+  isRawTick,
   LIST_IN,
   LIST_OF,
+  PLAIN_FILL_SOURCE,
   type RawTest,
 } from './form-groups.js'
 import { attribute, Code, pretty, tag } from './pretty.js'
@@ -78,6 +80,8 @@ interface Place {
   readonly indent: string
   /** `true` in a group that can be empty: no field in it is always required. */
   readonly canBeEmpty: boolean
+  /** `true` in a list row: no argument of the template gives its model. */
+  readonly isRow?: boolean
 }
 
 /** One property of a form. */
@@ -103,9 +107,16 @@ interface FormType {
 /** The function that validates a form: the one of Formwright, or a helper of the module. */
 type Validator = 'jsonSchema' | 'clearedSchema' | 'groupedSchema'
 
+/** What a form gives to the Formwright `<Form>`. */
+interface Runtime {
+  readonly model: string
+  readonly validator: Validator
+  readonly adapter: 'pojoAdapter' | 'tickAdapter'
+}
+
 /** What makes a form need a helper: a property of a type, or one in a schema of the contract. */
 interface Need {
-  readonly helper: Validator
+  readonly helper: Validator | 'tickAdapter'
   readonly property: (property: Property) => boolean
   readonly raw: RawTest
 }
@@ -424,12 +435,12 @@ const FORM_ARGS = [
 ].join('\n')
 
 /** The start of the template of a form, to its fields. */
-const templateStart = (onSubmit: string): readonly string[] => [
+const templateStart = (model: string, adapter: string, onSubmit: string): readonly string[] => [
   '  <template>',
   '    <Form',
-  '      @model={{@model}}',
+  `      @model={{${model}}}`,
   '      @name={{@name}}',
-  '      @adapter={{pojoAdapter}}',
+  `      @adapter={{${adapter}}}`,
   '      @validator={{this.validator}}',
   `      @onSubmit={{${onSubmit}}}`,
   '      @didSubmit={{@didSubmit}}',
@@ -471,7 +482,7 @@ function componentSource(
   object: ObjectType,
   schema: Code,
   fields: readonly string[],
-  validator: Validator,
+  { model, validator, adapter }: Runtime,
 ): string {
   const { name } = object
   const save = validator === 'jsonSchema' ? '@onSubmit' : 'this.validator.saver @onSubmit'
@@ -483,7 +494,7 @@ function componentSource(
     `export class ${name}Form extends Component<${name}FormSignature> {`,
     `  validator = ${validator}<${modelName(object)}>(${schema.text}, { context: this })`,
     '',
-    ...templateStart(save),
+    ...templateStart(model, adapter, save),
     ...fields,
     ...TEMPLATE_END,
     '}',
@@ -515,7 +526,7 @@ class FormWriter {
   private readonly constants = new Map<string, string>()
   private readonly body: string[] = []
   /** The helper of the module. It has one: the helper of a group also reads a cleared value. */
-  private helper: Validator = CLEARED.helper
+  private helper: Validator = 'clearedSchema'
   /** `true` while the fields of a form with a group that can be empty are written. */
   private isGrouped = false
 
@@ -710,9 +721,15 @@ class FormWriter {
     }
   }
 
-  /** The function that validates the form of a type. */
-  private validatorOf(type: FormType): Validator {
-    return this.needs(type, GROUP) || this.needs(type, CLEARED) ? this.helper : 'jsonSchema'
+  /** What a form gives to Formwright. */
+  private runtimeOf(type: FormType): Runtime {
+    const hasTick = this.needs(type, TICK)
+    const isPlain = !hasTick && !this.needs(type, GROUP) && !this.needs(type, CLEARED)
+    return {
+      model: this.filled('@model', type),
+      validator: isPlain ? 'jsonSchema' : this.helper,
+      adapter: hasTick ? 'tickAdapter' : 'pojoAdapter',
+    }
   }
 
   // ---- the schema --------------------------------------------------------------------
@@ -938,13 +955,18 @@ class FormWriter {
   }
 
   /** The model of a nested form. The form makes the object of a group that can be empty. */
-  private groupModel({ form, canBeEmpty }: Place, { field, edit }: Property): string {
-    if (!canBeEmpty) return `${form}.state.model.${field.name}`
-    const args =
-      edit.kind === 'object'
-        ? [factoryName(edit.of), this.objectSchema(edit.of, field.nullable).text]
-        : [this.newMoney().text, this.moneyNames().text]
-    return `groupOf ${form}.state.model "${field.name}" ${args.join(' ')}`
+  private groupModel(place: Place, { field, edit }: Property): string {
+    const model = `${place.form}.state.model`
+    if (edit.kind !== 'object') {
+      if (!place.canBeEmpty) return `${model}.${field.name}`
+      const { text: make } = this.newMoney()
+      return `groupOf ${model} "${field.name}" ${make} ${this.moneyNames().text}`
+    }
+    const { text: schema } = this.objectSchema(edit.of, field.nullable)
+    const group = place.canBeEmpty
+      ? `groupOf ${model} "${field.name}" ${factoryName(edit.of)} ${schema}`
+      : `${model}.${field.name}`
+    return this.filled(group, this.formType(edit.of))
   }
 
   private moneyNames(): Code {
@@ -1018,7 +1040,7 @@ class FormWriter {
       `as |${list}|`,
     ]
     // A person adds a row, so a row always counts.
-    const row: Place = { form: item, indent: `${indent}    `, canBeEmpty: false }
+    const row: Place = { form: item, indent: `${indent}    `, canBeEmpty: false, isRow: true }
     return [
       ...tag(indent, tagName, args, '>'),
       `${indent}  <${list}.Item as |${item}|>`,
@@ -1042,16 +1064,42 @@ class FormWriter {
     ]
   }
 
-  /** The fields of a part with logic. A form with the helpers makes the objects of the part. */
-  private schemaFields({ form, indent }: Place, { text }: Code): string {
+  private schemaFields(
+    { form, indent, isRow }: Place,
+    { text }: Code,
+    hasObjects = true,
+  ): string[] {
     this.imports.value('@ember-formwright/json-schema', 'SchemaFields')
-    const schema = this.isGrouped ? `fill ${form}.state.model ${text}` : text
-    if (this.isGrouped && !this.constants.has('#fill')) {
+    const fields = `<SchemaFields @form={{${form}}} @schema={{${text}}} />`
+    // The form must know what the component adds to a row.
+    if (!isRow || !this.isGrouped || !hasObjects) return [`${indent}${fields}`]
+    return [
+      `${indent}{{#if (${this.fill()} ${form}.state.model ${text})}}`,
+      `${indent}  ${fields}`,
+      `${indent}{{/if}}`,
+    ]
+  }
+
+  private fill(): string {
+    if (!this.constants.has('#fill')) {
       this.constants.set('#fill', 'fill')
       this.imports.value('@ember-formwright/json-schema', 'fieldsOf', 'fillContainers')
-      this.body.push(FILL_SOURCE)
+      this.body.push(this.helper === 'groupedSchema' ? FILL_SOURCE : PLAIN_FILL_SOURCE)
     }
-    return `${indent}<SchemaFields @form={{${form}}} @schema={{${schema}}} />`
+    return 'fill'
+  }
+
+  /**
+   * The model of a form, with the objects of the parts that `<SchemaFields>` renders. A new model
+   * with no such object stops the page.
+   */
+  private filled(model: string, type: FormType): string {
+    const choices = type.properties.filter(p => partOf(type, p) === 'choice')
+    const logic = hasLogicObject(type) ? this.logicPart(type) : undefined
+    const parts = [...choices.map(p => this.choicePart(type, p)), ...(logic ? [logic] : [])]
+    if (parts.length === 0) return model
+    const args = parts.map(({ text }) => text).join(' ')
+    return `${this.fill()} ${model.includes(' ') ? `(${model})` : model} ${args}`
   }
 
   private property(type: FormType, property: Property, place: Place): string[] {
@@ -1076,7 +1124,7 @@ class FormWriter {
         return []
       case 'union':
       case 'schema':
-        return [this.schemaFields(place, this.choicePart(type, property))]
+        return this.schemaFields(place, this.choicePart(type, property))
       default:
         return this.fieldTag(property, place)
     }
@@ -1085,7 +1133,7 @@ class FormWriter {
   /** The fields of an object. The part with logic is at the place of its first property. */
   private fields(type: FormType, place: Place): string[] {
     const part = this.logicPart(type)
-    const logic = part ? [this.schemaFields(place, part)] : []
+    const logic = part ? this.schemaFields(place, part, hasLogicObject(type)) : []
     const first = type.properties.findIndex(p => partOf(type, p) === 'logic')
     const lines = type.properties.flatMap((property, i) => {
       if (partOf(type, property) !== 'logic') return this.property(type, property, place)
@@ -1098,10 +1146,10 @@ class FormWriter {
     const type = this.formType(object)
     this.model(type)
     const schema = this.objectSchema(object)
-    const validator = this.validatorOf(type)
-    this.isGrouped = validator === GROUP.helper
+    const runtime = this.runtimeOf(type)
+    this.isGrouped = runtime.validator === 'groupedSchema'
     const fields = this.fields(type, { form: 'f', indent: '      ', canBeEmpty: false })
-    this.body.push(signatureSource(object), componentSource(object, schema, fields, validator))
+    this.body.push(signatureSource(object), componentSource(object, schema, fields, runtime))
   }
 
   // ---- the module --------------------------------------------------------------------
@@ -1133,13 +1181,14 @@ class FormWriter {
 
   /** Writes the helper that the forms need, with its functions. */
   private helpers(types: readonly FormType[]): void {
-    const isGrouped = types.some(type => this.needs(type, GROUP))
+    const hasTicks = types.some(type => this.needs(type, TICK))
+    const isGrouped = hasTicks || types.some(type => this.needs(type, GROUP))
     if (!isGrouped && !types.some(type => this.needs(type, CLEARED))) return
     const names = isGrouped ? GROUP_HELPERS : CLEAR_HELPERS
     names.forEach(name => this.names.take(name))
-    this.helper = isGrouped ? GROUP.helper : CLEARED.helper
+    this.helper = isGrouped ? 'groupedSchema' : 'clearedSchema'
     if (isGrouped) this.imports.value('@ember/object', 'get')
-    this.body.push(isGrouped ? GROUP_SOURCE : CLEAR_SOURCE)
+    this.body.push(isGrouped ? groupSource(hasTicks) : CLEAR_SOURCE)
   }
 
   write(): string | undefined {
@@ -1188,6 +1237,10 @@ const isRendered = (edit: Edit) =>
 const isLooseObject = (property: Property) =>
   isEmptyGroup(property) || (isRendered(property.edit) && isLoose(property.field))
 
+/** `true` for an optional checkbox that must be on, and that has no `null` to say "off". */
+const isTick = ({ field, edit }: Property) =>
+  edit.kind === 'leaf' && edit.mustBeOn === true && field.optional && !field.nullable
+
 /** `true` for an object that can be empty, or for a checkbox for which `null` says "off". */
 const canBeLeftOut = (property: Property): boolean =>
   isLooseObject(property) ||
@@ -1203,6 +1256,8 @@ function canBeCleared({ field, edit }: Property): boolean {
 
 /** A form with a group that can be empty. */
 const GROUP: Need = { helper: 'groupedSchema', property: canBeLeftOut, raw: isRawGroup }
+/** A form with an optional checkbox that must be on: the form must know if it was on before. */
+const TICK: Need = { helper: 'tickAdapter', property: isTick, raw: isRawTick }
 /** A form with a value that a person can clear, and that the contract refuses when it is empty. */
 const CLEARED: Need = { helper: 'clearedSchema', property: canBeCleared, raw: isRawCleared }
 
@@ -1253,6 +1308,14 @@ function isMarked({ field, edit }: Property): boolean {
   if (field.optional || field.nullable) return false
   return edit.kind !== 'leaf' || edit.json !== 'boolean' || edit.mustBeOn === true
 }
+
+/** `true` when the logic of a type touches an object or a list of objects. */
+const hasLogicObject = (type: FormType): boolean =>
+  type.properties.some(property => {
+    const { edit } = property
+    const isObject = isContainer(edit) || edit.kind === 'union' || edit.kind === 'schema'
+    return isObject && partOf(type, property) === 'logic'
+  })
 
 /** The part of a form that renders a property. */
 function partOf(type: FormType, { field, edit }: Property): 'field' | 'choice' | 'logic' {

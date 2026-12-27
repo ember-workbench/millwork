@@ -186,12 +186,15 @@ function mergedOf(value: readonly Located[], items: readonly Located[]): Pick<Fo
 /** What a form needs to know of the property with a schema. */
 export function formFacts(reader: SchemaReader, property: Located): FormFacts {
   const schemas = appliedTo(reader, property)
-  const allowed = allowedBy(schemas)
+  const nullable = nullVerdict(reader, property, []) ?? false
+  const found = allowedBy(schemas)
+  // Two options of a `oneOf` can both have `null`: then no option can.
+  const values = found?.values.filter(value => nullable || value !== null) ?? []
   const items = itemsOf(schemas).flatMap(item => appliedTo(reader, item))
   const allowedItems = allowedBy(items)
   return {
-    nullable: nullVerdict(reader, property, []) ?? false,
-    ...(allowed ? { allowed } : {}),
+    nullable,
+    ...(found ? { allowed: { ...found, values } } : {}),
     ...(allowedItems ? { allowedItems } : {}),
     ...mergedOf(schemas, allowedItems ? items : []),
   }

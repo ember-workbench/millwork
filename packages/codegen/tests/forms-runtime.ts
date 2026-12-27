@@ -14,6 +14,8 @@ export interface Runtime {
   fill(model: Json, schema?: string): void
   /** The object of a nested form, as the template asks for it. `schema` is a constant. */
   groupOf(model: unknown, name: string, make?: () => Json, schema?: string): Json
+  /** A person changes a value: the form writes it with its adapter. */
+  write(model: Json, name: string, value: unknown): void
   /** The JSON that a submit saves, or the paths of the issues. */
   submit(model: Json, save?: () => unknown): Promise<unknown>
   /** Saves a model with a save function of the app. */
@@ -70,7 +72,9 @@ function issuesOf(schema: unknown, value: unknown, path: Issue['path'] = []): Is
   if (!isJson(schema)) return []
   if (refuses(schema, value)) return [{ message: 'Wrong', path }]
   const options = list(schema['anyOf'] ?? schema['oneOf']).map(part => issuesOf(part, value, path))
+  const isIf = isJson(schema['if']) && issuesOf(schema['if'], value).length === 0
   return [
+    ...issuesOf(schema[isIf ? 'then' : 'else'], value, path),
     ...list(schema['allOf']).flatMap(part => issuesOf(part, value, path)),
     ...(options.length > 0 && options.every(issues => issues.length > 0) ? options[0]! : []),
     ...(isJson(value) ? issuesIn(schema, value, path) : []),
@@ -154,20 +158,23 @@ export function runtimeOf(text: string, name = 'A'): Runtime {
     'jsonSchema',
     'fieldsOf',
     'fillContainers',
+    'pojoAdapter',
     `${script}
     const helpers = {
       groupOf: typeof groupOf === 'undefined' ? undefined : groupOf,
       fill: typeof fill === 'undefined' ? undefined : fill,
+      adapter: typeof tickAdapter === 'undefined' ? pojoAdapter : tickAdapter,
     }
     return { ...helpers, validator: new ${name}Form().validator, schemas: { ${constants.join()} } }`,
   )
   const get = (o: Json, key: string) => o[key]
-  const { validator, groupOf, fill, schemas } = load(
+  const { validator, groupOf, fill, adapter, schemas } = load(
     Component,
     get,
     jsonSchema,
     fieldsOf,
     fillContainers,
+    { get, set: (o: Json, key: string, value: unknown) => void (o[key] = value) },
   )
   // With no helper, the form gives the model to the app.
   const { saver = (save: (json: unknown) => unknown) => save } = validator
@@ -175,6 +182,7 @@ export function runtimeOf(text: string, name = 'A'): Runtime {
     fill: (model, schema = 'aLogic') => fill(model, schemas[schema]),
     groupOf: (model, property, make = () => ({}), schema = '') =>
       groupOf(model, property, make, schemas[schema]),
+    write: (model, property, value) => adapter.set(model, property, value),
     submit: async (model, save) => {
       const { issues } = await validator['~standard'].validate(model)
       if (issues?.length > 0) return issues.map((issue: Issue) => issue.path.join('.'))

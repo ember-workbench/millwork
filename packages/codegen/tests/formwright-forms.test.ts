@@ -344,19 +344,80 @@ describe('the names', () => {
 })
 
 describe('the parts with logic', () => {
+  test('a form fills its model, so a new @model has each object', async () => {
+    const kind = (value: string) => object({ kind: { const: value } }, { required: ['kind'] })
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const pay = { oneOf: [ref('B'), ref('C')], discriminator: { propertyName: 'kind' } }
+    const Box = object({ pay }, { required: ['pay'] })
+    const schemas = { Box, B: kind('b'), C: kind('c') }
+    const properties = { name: { type: 'string' }, pay, box: ref('Box') }
+    // With a group that can be empty, the form must know what it adds.
+    const grouped = await forms(api({ ...schemas, A: object(properties) }))
+    expect(grouped.text).toContain('@model={{fill @model aPay}}')
+    expect(grouped.text).toContain(
+      '@model={{fill (groupOf f.state.model "box" boxFormModel boxSchema) boxPay}}',
+    )
+    expect(grouped.text).toContain('keep(value[field.key], had)')
+    const plain = await forms(
+      api({ ...schemas, A: object(properties, { required: ['pay', 'box'] }) }),
+    )
+    expect(plain.text).toContain('@model={{fill @model aPay}}')
+    expect(plain.text).toContain('@model={{fill f.state.model.box boxPay}}')
+    expect(plain.text).not.toContain('keep(')
+  })
+
+  test('a list row with a part: the form knows what it adds to the row', async () => {
+    const pick = {
+      'x-millwork': 'codec:latlng',
+      oneOf: [object({ b: { type: 'string' } }), object({ c: { type: 'string' } })],
+    }
+    const rows = { type: 'array', items: object({ pick }, { title: 'Row' }) }
+    const Box = object({ d: { type: 'string' } })
+    const box = { $ref: '#/components/schemas/Box' }
+    const { text } = await forms(api({ A: object({ rows, box }), Box }))
+    expect(text).toMatch(/{{#if \(fill f2\.state\.model rowPick\)}}\s*<SchemaFields @form={{f2}}/)
+    const row = object({ pick }, { title: 'Row', required: ['pick'] })
+    const plain = await forms(api({ A: object({ rows: { type: 'array', items: row } }) }))
+    expect(plain.text).not.toContain('fillContainers')
+    // The logic of this row has no object.
+    const then = { required: ['c'] }
+    const logic = object(
+      { b: { type: 'string' }, c: { type: 'string' } },
+      { title: 'Row', if: { required: ['b'] }, then },
+    )
+    const simple = await forms(
+      api({ A: object({ rows: { type: 'array', items: logic }, box }), Box }),
+    )
+    expect(simple.text).toContain('<SchemaFields @form={{f2}} @schema={{rowLogic}} />')
+    expect(simple.text).not.toContain('(fill ')
+  })
+
+  test('a union that a rule touches: the form fills its model', async () => {
+    const kind = (value: string) => object({ kind: { const: value } }, { required: ['kind'] })
+    const pay = { oneOf: [kind('b'), kind('c')], 'x-millwork': 'codec:latlng' }
+    const then = { required: ['pay'] }
+    const A = object({ on: { type: 'boolean' }, pay }, { if: { required: ['on'] }, then })
+    const { text } = await forms(api({ A }))
+    expect(text).toContain('@model={{fill @model aLogic}}')
+  })
+
+  test('a part with only plain values needs no object', async () => {
+    const then = { properties: { b: { type: 'string' } } }
+    const A = object({ a: { type: 'string' } }, { if: { required: ['a'] }, then })
+    const { text } = await forms(api({ A }))
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aLogic}} />')
+    expect(text).not.toContain('fillContainers')
+  })
+
   test('a union gives one <SchemaFields>, and no field of a member', async () => {
     const { text } = await forms(fixture('forms.openapi.yaml'))
-    expect(text).toContain(
-      '<SchemaFields @form={{f}} @schema={{fill f.state.model newBookingPayment}} />',
-    )
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{newBookingPayment}} />')
     expect(text).not.toContain('@for="last4"')
   })
 
   test('the properties that an if-then names are in the part, not typed fields', async () => {
     const { text } = await forms(fixture('forms.openapi.yaml'))
-    expect(text).toContain(
-      '<SchemaFields @form={{f2}} @schema={{fill f2.state.model addressLogic}} />',
-    )
+    expect(text).toContain('<SchemaFields @form={{f2}} @schema={{addressLogic}} />')
     expect(text).toContain('@for="city"')
     expect(text).not.toContain('@for="zip"')
     expect(text).toContain('company?: unknown')
@@ -371,7 +432,7 @@ describe('the parts with logic', () => {
     })
     const B = object({ b: { type: 'string', nullable: true } }, { title: 'The B' })
     const { text } = await forms(api({ A, B }))
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aPick}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aPick}} />')
     expect(text).toContain("title: 'The B'")
     expect(text).toContain("type: ['string', 'null']")
     expect(text).not.toContain('$ref')
@@ -384,8 +445,8 @@ describe('the parts with logic', () => {
       $defs: { B: object({ b: { type: 'string' }, c: { type: 'string' } }) },
     }
     const { text, warnings } = await forms(document, { source: { path: 'a.schema.json' } })
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aOne}} />')
-    expect(text).toContain('<SchemaFields @form={{f}} @schema={{fill f.state.model aMany}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aOne}} />')
+    expect(text).toContain('<SchemaFields @form={{f}} @schema={{aMany}} />')
     expect(warnings).toEqual([])
   })
 
