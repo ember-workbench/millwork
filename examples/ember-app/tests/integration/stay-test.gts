@@ -3,6 +3,7 @@
 import type { ComponentLike } from '@glint/template';
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'ember-qunit';
+import { set } from '@ember/object';
 import { render } from '@ember/test-helpers';
 import { jsonSchema } from '@ember-formwright/json-schema';
 import {
@@ -21,11 +22,13 @@ import {
   GuestForm,
   NewStayForm,
   PartyForm,
+  TripForm,
   billFormModel,
   choicesFormModel,
   guestFormModel,
   newStayFormModel,
   partyFormModel,
+  tripFormModel,
 } from 'example-ember-app/generated-stay/forms';
 
 class StayFormHarness extends SchemaFormHarness {
@@ -53,12 +56,18 @@ async function problemsOf(name: TypeName, json: unknown): Promise<string[]> {
 module('Integration | a form with groups that can be empty', function (hooks) {
   setupRenderingTest(hooks);
 
+  /** The server saves a form. A test can change the form in this time. */
+  type Server = (ui: StayFormHarness) => Promise<unknown> | undefined;
+
   /** Renders a form. `submit` gives the JSON that it saves, or `undefined`. */
-  async function setup<M>(Form: FormOf<M>, name: TypeName, model: M) {
+  async function setup<M>(Form: FormOf<M>, name: TypeName, model: M, server?: Server) {
     const saved: M[] = [];
-    const save = (json: M) => void saved.push(structuredClone(json));
-    await render(<template><Form @model={{model}} @name="stay" @onSubmit={{save}} /></template>);
     const ui = new StayFormHarness();
+    const save = (json: M) => {
+      saved.push(structuredClone(json));
+      return server?.(ui);
+    };
+    await render(<template><Form @model={{model}} @name="stay" @onSubmit={{save}} /></template>);
     const submit = async () => {
       saved.length = 0;
       await ui.submit();
@@ -279,5 +288,62 @@ module('Integration | a form with groups that can be empty', function (hooks) {
     await ui.choice('beds').read('isInvalid').should.be.true();
     await ui.checkbox('terms').read('isInvalid').should.be.true();
     await ui.checkbox('terms').read('isRequired').should.be.true();
+  });
+
+  test('a person writes in an empty group while a save runs: the next save has it', async function (assert) {
+    let isFirst = true;
+    // The harness waits for the save, so the server does not wait for the harness.
+    const server = (ui: StayFormHarness) => {
+      if (isFirst) void ui.input('stay.city').fillIn('Paris');
+      isFirst = false;
+      return new Promise((resolve) => setTimeout(resolve, 100));
+    };
+    const { ui, submit } = await setup(TripForm, 'Trip', tripFormModel(), server);
+    await ui.input('title').fillIn('Summer');
+    const trip = { title: 'Summer', purpose: null, bags: [] };
+    assert.deepEqual(await submit(), trip);
+    await ui.input('stay.city').read('value').should.equal('Paris');
+    assert.strictEqual(await submit(), undefined);
+    await ui.choice('stay.country').select('US');
+    assert.deepEqual(await submit(), { ...trip, stay: { city: 'Paris', country: 'US' } });
+  });
+
+  test('a default of a new list row that a person turns off or clears', async function (assert) {
+    const { ui, submit } = await setup(TripForm, 'Trip', tripFormModel());
+    await ui.list('bags').add();
+    await ui.list('bags').add();
+    await ui.checkbox('bags.1.fragile').uncheck();
+    await ui.input('bags.1.unit').fillIn('');
+    const bags = [
+      { fragile: true, unit: 'kg' },
+      { fragile: false, unit: '' },
+    ];
+    assert.deepEqual(await submit(), { purpose: null, bags });
+  });
+
+  test('a constant or null: null from the server stays, and a person picks the value', async function (assert) {
+    const { ui, submit } = await setup(TripForm, 'Trip', { purpose: null, bags: [] });
+    assert.deepEqual(await submit(), { purpose: null, bags: [] });
+    await ui.choice('purpose').select('work');
+    assert.deepEqual(await submit(), { purpose: 'work', bags: [] });
+    await ui.choice('purpose').select('');
+    assert.deepEqual(await submit(), { purpose: null, bags: [] });
+  });
+
+  test('the app writes a value into the open model, and a person clears it', async function (assert) {
+    const model = tripFormModel();
+    const { ui, submit } = await setup(TripForm, 'Trip', model);
+    set(model, 'title', 'Summer');
+    set(model, 'stay', { city: 'Paris', country: 'US' });
+    assert.deepEqual(await submit(), {
+      title: 'Summer',
+      purpose: null,
+      bags: [],
+      stay: { city: 'Paris', country: 'US' },
+    });
+    await ui.input('title').fillIn('');
+    await ui.input('stay.city').fillIn('');
+    await ui.choice('stay.country').select('');
+    assert.deepEqual(await submit(), { title: '', purpose: null, bags: [] });
   });
 });
