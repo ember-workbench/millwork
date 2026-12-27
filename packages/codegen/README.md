@@ -165,9 +165,10 @@ Know these points before you use a form with a group that can be empty:
   first object, so it can show an error at a checkbox that must be on, and that is off again.
 - The model must be a plain object. In a class with `@tracked` fields, or in a `trackedObject`, a
   group with no value stops the render.
-- Formwright 4.4.0 can show the error of a refused empty value at the choice of the option, when
-  the value is in the second option of a union or a later one. The form then cannot leave the
-  value out, and a person must fill it.
+- Formwright 4.4.0 shows the errors of the option of a union with the fewest errors. When more than
+  one rule fails in the option that a person chose, the only message can be "Choose one of the
+  options", at the choice of the option. The form then cannot leave an empty value out, and a person
+  must fill it.
 - The form shows the default of a field in a new group. When a person changes nothing in the group,
   that default is not in the JSON. A new list row always has its defaults.
 
@@ -178,14 +179,16 @@ when the contract accepts it.
 
 - The rules next to a `$ref` count in OpenAPI 3.1 and in JSON Schema 2020-12. They do not count in
   OpenAPI 3.0 and in draft-07. In OpenAPI, `nullable: true` next to a `$ref` always counts.
-- When no value can pass all the schemas, the form has no field for the value.
-- A form does not check `not`, `if`, `uniqueItems`, `contains`, `prefixItems`, an `anyOf` with more
+- When no value can pass all the schemas, the form has no field for the value, and codegen gives a
+  warning.
+- Outside a part with logic, a form does not check `not`, `if`, `uniqueItems`, `contains`, `prefixItems`, an `anyOf` with more
   than one option for a value, and a `format` that its validator does not know. Codegen gives a
   warning for such a rule of a value with more than one schema. It gives no warning when the rule is
   in the only schema of the value.
 - A form does not check a `pattern` that JavaScript cannot read, such as `(?i)^x` from Python.
   Codegen always gives a warning for it.
-- A `$ref` that leads only to itself stops the run with an error.
+- A type can hold itself, for example a comment with a list of replies. But a `$ref` that leads back
+  to itself with no object between stops the run with an error.
 
 **Allowed values.** `enum` and `const` can have text, numbers and booleans, with or without a
 `type`, and also behind a `$ref`. The JSON has the value of the contract with its type: `1` stays

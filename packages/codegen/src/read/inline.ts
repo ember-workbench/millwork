@@ -4,7 +4,7 @@ import is from '@sindresorhus/is'
 
 import type { Source } from '../ir.js'
 import { plainSchema } from './form-facts.js'
-import { SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_ONE } from './keywords.js'
+import { LIST_KEYWORDS, SCHEMA_LISTS, SCHEMA_MAPS, SCHEMA_ONE, VALUE_KEYWORDS } from './keywords.js'
 import { rulesOf, type Located, type Schema } from './schema.js'
 
 /** What the inliner needs of a walker. */
@@ -16,6 +16,9 @@ export interface SchemaReader {
   /** Follows a `$ref`. */
   resolve(ref: string, at: Source): Located
 }
+
+/** The place of a schema, as text. */
+export const placeOf = ({ file, pointer }: Source): string => `${file}#${pointer}`
 
 /** The keywords that a form does not read, or that name a place in the contract. */
 const DROPPED: ReadonlySet<string> = new Set([
@@ -54,6 +57,15 @@ function limitsOf(schema: Schema): Schema {
   return Object.fromEntries(Object.entries(limits).filter(([, limit]) => !is.undefined(limit)))
 }
 
+/** A schema with no rule that does not count: in OpenAPI 3.0, a rule of a value next to a `$ref`. */
+function countedIn(reader: SchemaReader, input: Schema): Schema {
+  const ruled = reader.ruled(input)
+  const isRule = (keyword: string) =>
+    VALUE_KEYWORDS.has(keyword) || LIST_KEYWORDS.has(keyword) || keyword === 'not'
+  const entries = Object.entries(reader.view(input))
+  return Object.fromEntries(entries.filter(([keyword]) => keyword in ruled || !isRule(keyword)))
+}
+
 /** The value of one keyword, with each subschema inlined. */
 function inlineKeyword(
   reader: SchemaReader,
@@ -68,7 +80,7 @@ function inlineKeyword(
   const property = (child: unknown) => {
     const inlined = one(child)
     if (!is.plainObject(child) || !is.plainObject(inlined)) return inlined
-    return plainSchema(reader, { schema: child as Schema, source: at }, inlined as Schema)
+    return plainSchema(reader, { schema: child as Schema, source: at }, inlined as Schema, open)
   }
   if (MAPS.has(keyword) && is.plainObject(value)) {
     const read = keyword === 'properties' ? property : one
@@ -92,12 +104,12 @@ export function inlineSchema(
   at: Source,
   open: readonly string[] = [],
 ): Schema | undefined {
-  const schema = reader.view(input)
+  const schema = countedIn(reader, input)
   const ref = schema['$ref']
   let base: Schema = {}
   if (is.string(ref)) {
     const { schema: target, source } = reader.resolve(ref, at)
-    const place = `${source.file}#${source.pointer}`
+    const place = placeOf(source)
     if (open.includes(place)) return undefined
     base = inlineSchema(reader, target, source, [...open, place]) ?? {}
   }

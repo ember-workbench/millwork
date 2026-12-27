@@ -133,6 +133,26 @@ describe.each(cases)('a type that holds itself through %s, %s', (_, path, shape)
   })
 })
 
+test.each<[string, Json]>([
+  ['a list', ref('List')],
+  ['a list or null', orNull(ref('List'))],
+  ['a rule next to the $ref', { ...ref('List'), minItems: 1, not: ref('List') }],
+])('a part with logic that holds itself through %s has an end', async (_, more) => {
+  const schemas = {
+    Article: object({ text }, { if: { required: ['text'] }, then: { properties: { more } } }),
+    List: listOf(object({ text, inner: orNull(ref('List')) })),
+  }
+  const files = await generate(
+    { source: { path: 'api.json' }, targets: ['formwright-forms'] },
+    {
+      read: () => contract('api.json', Object.keys(schemas), schemas),
+      format: source => source,
+      warn: () => {},
+    },
+  )
+  expect(files.get('forms.gts')).toContain('more: {')
+})
+
 test('an allOf that holds itself through a property adds nothing', async () => {
   const schemas = {
     Article: object({ a: ref('Part') }),

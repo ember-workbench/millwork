@@ -6,7 +6,8 @@ import is from '@sindresorhus/is'
 import { CHECKED_FORMATS } from '../codecs.js'
 import type { MergedRules, Rules } from '../ir.js'
 import { isUnreadable } from '../patterns.js'
-import { RULE_KEYS, rulesOf, type Schema } from './schema.js'
+import { RULE_KEYS } from './keywords.js'
+import { rulesOf, type Schema } from './schema.js'
 
 type JsonType = NonNullable<MergedRules['json']>
 type NumberRule = Exclude<keyof Rules, 'pattern'>
@@ -38,7 +39,7 @@ function commonTypes(a: readonly unknown[], b: readonly unknown[]): unknown[] {
 }
 
 /** The types that each schema accepts, less `null`. `undefined` when no schema has a `type`. */
-function typesOf(schemas: readonly Schema[]): readonly unknown[] | undefined {
+export function typesOf(schemas: readonly Schema[]): readonly unknown[] | undefined {
   const lists = schemas
     .filter(schema => !is.undefined(schema['type']))
     .map(schema => [schema['type']].flat().filter(type => type !== 'null') as readonly unknown[])
@@ -48,7 +49,7 @@ function typesOf(schemas: readonly Schema[]): readonly unknown[] | undefined {
 // ---- the rules -----------------------------------------------------------------------
 
 /** The number of digits after the point. */
-function decimalsOf(value: number): number {
+export function decimalsOf(value: number): number {
   const [digits = '', power = '0'] = String(value).split('e')
   return Math.max(0, (digits.split('.')[1]?.length ?? 0) - Number(power))
 }
@@ -81,6 +82,15 @@ function valuesOf(rule: keyof Rules, values: readonly unknown[]): readonly unkno
   const limits = values.filter(is.number)
   if (rule === 'multipleOf') return stepsOf(limits.filter(step => step > 0))
   return limits.length > 0 ? [strictest(rule, limits)] : []
+}
+
+/**
+ * More rules for a value that has its own schema. They are one option of an `anyOf`:
+ * `<SchemaFields>` takes a schema with an `allOf` for an object, and shows no control for it.
+ */
+export function alsoOf(parts: readonly object[]): Schema {
+  if (parts.length === 0) return {}
+  return { anyOf: [parts.length === 1 ? parts[0] : { allOf: parts }] }
 }
 
 /** The rules of all the schemas: the first value of each rule, and the other ones. */

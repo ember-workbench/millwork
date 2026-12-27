@@ -12,6 +12,17 @@
         },
         "responses": { "201": { "description": "Created" } }
       }
+    },
+    "/links": {
+      "post": {
+        "operationId": "createLink",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/NewLink" } }
+          }
+        },
+        "responses": { "201": { "description": "Created" } }
+      }
     }
   },
   "components": {
@@ -48,6 +59,54 @@
             "perMonth": {
               "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 100 }, { "type": "null" }]
             }
+          }
+        }
+      },
+      "PersonTarget": {
+        "type": "object",
+        "required": ["kind", "handle"],
+        "properties": {
+          "kind": { "const": "person" },
+          "handle": { "$ref": "#/components/schemas/Handle", "pattern": "_" }
+        }
+      },
+      "PageTarget": {
+        "type": "object",
+        "required": ["kind", "address"],
+        "properties": {
+          "kind": { "const": "page" },
+          "address": {
+            "allOf": [
+              { "type": "string", "format": "uri", "pattern": "^https:" },
+              { "pattern": "/$" }
+            ]
+          }
+        }
+      },
+      "NewLink": {
+        "title": "NewLink",
+        "type": "object",
+        "required": ["target"],
+        "properties": {
+          "target": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/PersonTarget" },
+              { "$ref": "#/components/schemas/PageTarget" }
+            ],
+            "discriminator": { "propertyName": "kind" }
+          },
+          "weight": {
+            "anyOf": [{ "type": "number", "multipleOf": 0.0000001 }, { "type": "null" }]
+          },
+          "shared": { "type": "boolean" }
+        },
+        "if": { "properties": { "shared": { "const": true } }, "required": ["shared"] },
+        "then": {
+          "required": ["alias"],
+          "properties": {
+            "alias": { "$ref": "#/components/schemas/Handle", "pattern": "_" },
+            "code": { "anyOf": [{ "type": "string", "pattern": "(?i)^x" }, { "type": "null" }] },
+            "room": { "anyOf": [{ "type": "integer", "not": { "const": 13 } }, { "type": "null" }] }
           }
         }
       }

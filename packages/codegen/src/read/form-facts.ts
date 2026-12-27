@@ -5,9 +5,10 @@ import is from '@sindresorhus/is'
 import { FULL_FORMATS } from '../codecs.js'
 import type { Allowed, FormFacts, Rules } from '../ir.js'
 import { isUnreadable, readPattern } from '../patterns.js'
-import { choicesIn, mergedRules } from './form-rules.js'
-import { inlineSchema, type SchemaReader } from './inline.js'
-import { RULE_KEYS, rulesOf, type Located, type Schema } from './schema.js'
+import { alsoOf, choicesIn, mergedRules, typesOf } from './form-rules.js'
+import { inlineSchema, placeOf, type SchemaReader } from './inline.js'
+import { LIST_KEYWORDS, VALUE_KEYWORDS } from './keywords.js'
+import { rulesOf, type Located, type Schema } from './schema.js'
 
 /** The schemas that the walk is in. A schema that holds itself stops there. */
 type Open = readonly Schema[]
@@ -202,52 +203,143 @@ export function formFacts(reader: SchemaReader, property: Located): FormFacts {
 
 // ---- a value in a part with logic ----------------------------------------------------
 
-/** The keywords of a plain value that `plainSchema` writes again. */
-const isValueKeyword = (keyword: string) =>
-  ['type', 'format', 'enum', 'const', 'allOf', 'anyOf', 'oneOf', ...RULE_KEYS].includes(keyword)
+/** The keywords that hold more schemas for the same value. */
+const PART_KEYWORDS: ReadonlySet<string> = new Set(['allOf', 'anyOf', 'oneOf'])
+const LOGIC_KEYWORDS: ReadonlySet<string> = new Set(['not', 'if', 'then', 'else'])
+/** The keywords of an object that can have no `type` and no `properties`. */
+const OBJECT_KEYWORDS = [
+  'additionalProperties',
+  'dependencies',
+  'dependentRequired',
+  'dependentSchemas',
+  'maxProperties',
+  'minProperties',
+  'patternProperties',
+  'propertyNames',
+  'required',
+]
 
 /** `true` when a schema has each keyword of another one, with the same value. */
 const hasAll = (schema: Schema, other: Schema) =>
   Object.entries(other).every(([name, item]) => isSame(schema[name], item))
 
-/** The keywords of one schema that have no strictest value: they stay as they are. */
-function otherRules(reader: SchemaReader, { schema, source }: Located): Schema {
-  const names = new Set(['not', 'if', 'then', 'else', ...choicesIn(schema)])
-  const rules = Object.fromEntries(Object.entries(schema).filter(([name]) => names.has(name)))
-  return inlineSchema(reader, rules, source) ?? {}
+/** The keywords of a schema that a test picks. */
+const pick = (schema: Schema, isPicked: (keyword: string) => boolean): Schema =>
+  Object.fromEntries(Object.entries(schema).filter(([keyword]) => isPicked(keyword)))
+
+/** The `type` keyword of a value with some types, or none. */
+function typeOf(types: readonly unknown[] | undefined, isNullable: boolean): Schema {
+  if (is.undefined(types)) return {}
+  const all = isNullable ? [...types, 'null'] : types
+  return { type: all.length === 1 ? all[0] : all }
 }
 
-/**
- * The schema of a property of a part with logic, with one schema for a plain value. `inlined` has
- * its targets in place, but `<SchemaFields>` picks no control from an `anyOf` with `null`, and a
- * rule next to a `$ref` is in place of the rule of the target.
- */
-export function plainSchema(reader: SchemaReader, property: Located, inlined: Schema): Schema {
-  const schemas = appliedTo(reader, property)
-  if (schemas.length < 2) return inlined
-  const { json, rules, formats, more } = mergedRules(schemas.map(({ schema }) => schema))
-  if (!json) return inlined
-  const isNullable = nullVerdict(reader, property, []) === true
-  const allowed = allowedBy(schemas)
-  const values = allowed?.values.filter(value => value !== null)
+/** What all the schemas of a value say of its type, its values and its rules. */
+function valueOf(located: readonly Located[], isNullable: boolean): [Schema, Schema[]] {
+  const schemas = located.map(({ schema }) => schema)
+  const { rules, formats, more, isPossible } = mergedRules(schemas)
+  const values = allowedBy(located)?.values.filter(value => value !== null)
+  // No value can pass: the form has no field for it, and it accepts no value.
+  if (!isPossible || values?.length === 0)
+    return [{ enum: isNullable ? [null] : [], 'x-formwright': { hidden: true } }, []]
   const [format, ...others] = formats
-  const parts = [
-    ...more,
-    ...others.map(name => ({ format: name })),
-    ...schemas.map(schema => otherRules(reader, schema)).filter(rules => !hasAll(inlined, rules)),
-    // The form takes it out, with a warning.
-    ...schemas.flatMap(({ schema: { pattern } }) => (isUnreadable(pattern) ? [{ pattern }] : [])),
-  ]
-  const value: Schema = {
-    type: isNullable ? [json, 'null'] : json,
+  // The form takes a pattern that JavaScript cannot read out, with a warning.
+  const lost = schemas.flatMap(({ pattern }) => (isUnreadable(pattern) ? [{ pattern }] : []))
+  const [pattern, ...patterns] = rules.pattern ? [{}, ...lost] : lost
+  const value = {
+    ...typeOf(typesOf(schemas), isNullable),
     ...(format ? { format } : {}),
     ...(values ? { enum: isNullable ? [...values, null] : values } : {}),
     ...rules,
-    ...(parts.length > 0 ? { allOf: parts } : {}),
+    ...pattern,
   }
-  const entries = Object.entries(inlined)
-  const isWhole =
-    hasAll(inlined, value) && entries.every(([name]) => name in value || !isValueKeyword(name))
-  if (isWhole) return inlined
-  return { ...Object.fromEntries(entries.filter(([name]) => !isValueKeyword(name))), ...value }
+  return [value, [...more, ...others.map(name => ({ format: name })), ...patterns]]
+}
+
+/** An inlined schema, and the parts of it that `appliedTo` finds in the contract. */
+function flat(schema: Schema): Schema[] {
+  const real = optionsOf(schema).filter(option => option['type'] !== 'null')
+  const parts = [...list(schema['allOf']), ...(real.length === 1 ? real : [])]
+  return [schema, ...parts.flatMap(flat)]
+}
+
+/** A value in a part with logic. `open` has the `$ref` places that the walk is in. */
+interface PlainValue {
+  readonly reader: SchemaReader
+  readonly located: readonly Located[]
+  readonly inlined: Schema
+  readonly open: readonly string[]
+}
+
+/** The keywords that a test picks from each schema of a value, with each `$ref` in place. */
+function pickEach(
+  { reader, located, inlined, open }: PlainValue,
+  isPicked: (keyword: string, schema: Schema) => boolean,
+): Schema[] {
+  const pickFrom = (schema: Schema) => pick(schema, keyword => isPicked(keyword, schema))
+  const own = located
+    .map(({ schema, source }) => ({ schema: pickFrom(schema), source }))
+    .filter(({ schema }) => !is.emptyObject(schema))
+  const found = flat(inlined).map(pickFrom).filter(is.nonEmptyObject)
+  // A keyword next to a `$ref` is in place of the keyword of the target.
+  if (found.length === own.length) return found
+  return own.map(({ schema, source }) => inlineSchema(reader, schema, source, open) ?? {})
+}
+
+/** `true` when two schemas say the same, in any order. */
+const isEqual = (a: Schema, b: Schema) => hasAll(a, b) && hasAll(b, a)
+
+/**
+ * The schema of a property of a part with logic, with one schema for a plain value. `inlined` has
+ * its targets in place, but `<SchemaFields>` picks no control from an `anyOf` with `null` or from
+ * an `allOf`, and a rule next to a `$ref` is in place of the rule of the target.
+ */
+export function plainSchema(
+  reader: SchemaReader,
+  property: Located,
+  inlined: Schema,
+  open: readonly string[],
+): Schema {
+  const located = appliedTo(reader, property)
+  const types = typesOf(located.map(({ schema }) => schema))
+  const isObject = located.some(({ schema }) => is.plainObject(schema['properties']))
+  if (located.length < 2 || isObject || types?.includes('object')) return inlined
+  const places = located.flatMap(at => targetOf(reader, at)).map(({ source }) => placeOf(source))
+  // A type that holds itself stops here, so `inlined` does not have this value.
+  if (places.some(place => open.includes(place))) return inlined
+  const verdict = nullVerdict(reader, property, [])
+  const [value, more] = valueOf(located, verdict === true)
+  // Two options of a `oneOf` can both accept `null`: then the value refuses it.
+  if (!types && !('enum' in value) && verdict === false) more.push({ not: { type: 'null' } })
+  // With no type and no list of values, the parts can be objects: they stay as they are.
+  const isPlain = !!types || 'enum' in value || !located.some(({ schema }) => canBeObject(schema))
+  const kept = pick(
+    inlined,
+    keyword => !VALUE_KEYWORDS.has(keyword) && !(isPlain && PART_KEYWORDS.has(keyword)),
+  )
+  const { top, parts } = isPlain
+    ? restOf({ reader, located, inlined, open: [...open, ...places] }, kept)
+    : {
+        top: kept,
+        parts: more.length > 0 && 'anyOf' in kept ? [pick(kept, k => k === 'anyOf')] : [],
+      }
+  const plain = { ...top, ...value, ...alsoOf([...more, ...parts]) }
+  return isEqual(plain, inlined) ? inlined : plain
+}
+
+/** `true` when a schema with no `type` can be for an object. */
+const canBeObject = (schema: Schema): boolean =>
+  choicesIn(schema).length > 0 || OBJECT_KEYWORDS.some(keyword => keyword in schema)
+
+/** The keywords that have no strictest value. The control of a list needs the items at the top. */
+function restOf(value: PlainValue, kept: Schema): { top: Schema; parts: Schema[] } {
+  const lists = pickEach(value, keyword => LIST_KEYWORDS.has(keyword))
+  const others = pickEach(
+    value,
+    (keyword, schema) => LOGIC_KEYWORDS.has(keyword) || choicesIn(schema).includes(keyword),
+  )
+  const withItems = lists.filter(rules => is.plainObject(rules['items']))
+  const hasOptions = (rules: Schema) => is.array((rules['items'] as Schema)['enum'])
+  const top = { ...kept, ...(withItems.find(hasOptions) ?? withItems[0]) }
+  return { top, parts: [...lists, ...others].filter(rules => !hasAll(top, rules)) }
 }

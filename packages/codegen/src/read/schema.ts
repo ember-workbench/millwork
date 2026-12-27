@@ -21,6 +21,7 @@ import {
 import { pascal, singular } from '../names.js'
 import { formFacts } from './form-facts.js'
 import { hasRefLogic, inlineSchema, logicOf } from './inline.js'
+import { RULE_KEYS } from './keywords.js'
 
 /** A JSON Schema object, as the walker sees it. */
 export type Schema = Record<string, unknown>
@@ -58,19 +59,6 @@ export interface Located {
   readonly source: Source
 }
 
-/** Each rule of a field, in the order of the output. */
-export const RULE_KEYS: ReadonlyArray<keyof Rules> = [
-  'minLength',
-  'maxLength',
-  'pattern',
-  'minimum',
-  'maximum',
-  'exclusiveMinimum',
-  'exclusiveMaximum',
-  'multipleOf',
-  'minItems',
-  'maxItems',
-]
 const MARKS: ReadonlySet<string> = new Set(['entity', 'shape', 'value'])
 
 /** The limit that each boolean flag of OpenAPI 3.0 changes. */

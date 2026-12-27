@@ -29,31 +29,46 @@ export type RawTest = (schema: Json, isRequired: boolean) => boolean
 
 /** `true` for a checkbox that must be on, and that the contract can leave out. */
 export const isRawTick: RawTest = ({ const: value, enum: values }, isRequired) =>
-  !isRequired && (value === true || (is.array(values) && values.every(item => item === true)))
+  !isRequired &&
+  (value === true || (is.nonEmptyArray(values) && values.every(item => item === true)))
+
+/** `true` for a value with no field: no value can pass all its schemas. */
+export const isRawFieldless: RawTest = schema =>
+  plain(schema['x-formwright'])['hidden'] === true &&
+  is.array(schema['enum']) &&
+  schema['enum'].every(is.null)
 
 /** `true` for an object that the contract can leave out. */
 export const isRawGroup: RawTest = (schema, isRequired) => !isRequired && isRawObject(schema)
 
 /**
- * `true` when a schema of the contract has a property that a test accepts. `<SchemaFields>`
+ * The names of the properties of a schema of the contract that a test accepts. `<SchemaFields>`
  * renders such a schema. `known` has the names of the properties that the form has already.
  */
-export function hasRaw(
+export function rawNames(
   schema: unknown,
   test: RawTest,
   known: ReadonlySet<string> = new Set(),
-): boolean {
-  if (is.array(schema)) return schema.some(part => hasRaw(part, test, known))
+): string[] {
+  if (is.array(schema)) return schema.flatMap(part => rawNames(part, test, known))
   const parts = plain(schema)
   const required = is.array(parts['required']) ? parts['required'] : []
   const properties = Object.entries(plain(parts['properties'])).filter(([name]) => !known.has(name))
-  return (
-    properties.some(([name, child]) => test(plain(child), required.includes(name))) ||
-    properties.some(([, child]) => hasRaw(child, test)) ||
-    PARTS.some(keyword => keyword in parts && hasRaw(parts[keyword], test, known)) ||
-    Object.values(plain(parts['dependentSchemas'])).some(part => hasRaw(part, test, known))
-  )
+  return [
+    ...properties
+      .filter(([name, child]) => test(plain(child), required.includes(name)))
+      .map(([name]) => name),
+    ...properties.flatMap(([, child]) => rawNames(child, test)),
+    ...PARTS.filter(keyword => keyword in parts).flatMap(keyword =>
+      rawNames(parts[keyword], test, known),
+    ),
+    ...Object.values(plain(parts['dependentSchemas'])).flatMap(part => rawNames(part, test, known)),
+  ]
 }
+
+/** `true` when a schema of the contract has a property that a test accepts. */
+export const hasRaw = (schema: unknown, test: RawTest, known?: ReadonlySet<string>): boolean =>
+  rawNames(schema, test, known).length > 0
 
 /** The type that `LIST_OF` uses. */
 export const LIST_IN = `/** The \`List\` of a form over a model. */

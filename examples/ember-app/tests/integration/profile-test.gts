@@ -1,5 +1,6 @@
 // A generated form over a contract as FastAPI writes it: a value that can be null is an `anyOf`,
 // and a named value is a `$ref`. The rules of these values are in the form and in its controls.
+import type { ComponentLike } from '@glint/template';
 import { module, test } from 'qunit';
 import { setupRenderingTest } from 'ember-qunit';
 import { render } from '@ember/test-helpers';
@@ -7,11 +8,15 @@ import {
   CheckboxHarness,
   InputHarness,
   NumberHarness,
+  RadioHarness,
   SchemaFormHarness,
 } from '@ember-formwright/test-support';
 import {
+  NewLinkForm,
+  newLinkFormModel,
   NewProfileForm,
   newProfileFormModel,
+  type NewLinkFormModel,
   type NewProfileFormModel,
 } from 'example-ember-app/generated-profile/forms';
 
@@ -21,17 +26,22 @@ class ProfileFormHarness extends SchemaFormHarness {
   text = (path: string) => this.field(path, InputHarness);
   number = (path: string) => this.field(path, NumberHarness);
   checkbox = (path: string) => this.field(path, CheckboxHarness);
+  radio = (path: string) => this.field(path, RadioHarness);
 }
+
+type FormOf<M> = ComponentLike<{
+  Args: { model: M; name?: string; onSubmit?: (model: M) => unknown };
+}>;
 
 module('Integration | a form with the rules of plain values', function (hooks) {
   setupRenderingTest(hooks);
 
-  /** Renders the form. `submit` gives the JSON that it saves, or `undefined`. */
-  async function setup(model: NewProfileFormModel) {
-    const saved: NewProfileFormModel[] = [];
-    const save = (json: NewProfileFormModel) => void saved.push(structuredClone(json));
+  /** Renders a form. `submit` gives the JSON that it saves, or `undefined`. */
+  async function show<M>(Form: FormOf<M>, model: M) {
+    const saved: M[] = [];
+    const save = (json: M) => void saved.push(structuredClone(json));
     await render(
-      <template><NewProfileForm @model={{model}} @name="profile" @onSubmit={{save}} /></template>
+      <template><Form @model={{model}} @name="profile" @onSubmit={{save}} /></template>
     );
     const ui = new ProfileFormHarness();
     const submit = async () => {
@@ -42,6 +52,7 @@ module('Integration | a form with the rules of plain values', function (hooks) {
     return { ui, submit };
   }
 
+  const setup = (model: NewProfileFormModel) => show(NewProfileForm, model);
   const start = { handle: 'jo_1', country: null };
 
   test('each rule of the contract counts, and the value null passes', async function (assert) {
@@ -115,5 +126,44 @@ module('Integration | a form with the rules of plain values', function (hooks) {
     assert.deepEqual(await submit(), start);
     await ui.text('nickname').fillIn('Jo');
     assert.deepEqual(await submit(), { ...start, nickname: 'Jo' });
+  });
+
+  test('two patterns in an option of a union: the text has its control', async function (assert) {
+    for (const [kind, name, right, ...wrongs] of [
+      ['person', 'handle', 'jo_1', 'joe', 'Jo_'],
+      ['page', 'address', 'https://a.test/', 'http://a.test/', 'https://a.test'],
+    ] as const) {
+      const { ui, submit } = await show(NewLinkForm, newLinkFormModel());
+      await ui.radio('target.kind').select(kind);
+      for (const wrong of wrongs) {
+        await ui.text(`target.${name}`).fillIn(wrong);
+        assert.strictEqual(await submit(), undefined, wrong);
+      }
+      await ui.text(`target.${name}`).fillIn(right);
+      const target = { kind, [name]: right };
+      assert.deepEqual(await submit(), { target } as unknown as NewLinkFormModel);
+    }
+  });
+
+  test('two patterns, a pattern of Python and a "not" in a "then" part: each has its control', async function (assert) {
+    const target = { kind: 'person', handle: 'jo_1' } as const;
+    const { ui, submit } = await show(NewLinkForm, { target });
+    await ui.checkbox('shared').check();
+    assert.strictEqual(await submit(), undefined, 'the alias is required');
+    for (const wrong of ['joe', 'Jo_']) {
+      await ui.text('alias').fillIn(wrong);
+      assert.strictEqual(await submit(), undefined, wrong);
+      await ui.text('alias').read('isInvalid').should.be.true();
+    }
+    await ui.text('alias').fillIn('jo_2');
+    await ui.text('code').fillIn('X1');
+    await ui.number('room').fillIn('13');
+    assert.strictEqual(await submit(), undefined, 'room 13');
+    await ui.number('room').read('isInvalid').should.be.true();
+    await ui.number('room').fillIn('12');
+    const shared = { target, shared: true, alias: 'jo_2', code: 'X1' };
+    assert.deepEqual(await submit(), { ...shared, room: 12 });
+    await ui.number('room').fillIn('');
+    assert.deepEqual(await submit(), { ...shared, room: null });
   });
 });

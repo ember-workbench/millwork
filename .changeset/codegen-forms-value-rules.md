@@ -16,4 +16,4 @@ The forms of `formwright-forms` have the rules of a value that has more than one
 - An open form accepts a new `@model` that has no object for a union, or for an object in a part with logic. The page stopped before.
 - An empty optional list that another empty value requires does not stop the form.
 - A form with a value that a person can clear leaves out a key with the value `undefined`. Such a key stopped the submit with no message.
-- For each target: a `$ref` that leads only to itself stops the run with a clear error, and not with "Maximum call stack size exceeded".
+- For each target: a `$ref` that leads back to itself with no object between stops the run with a clear error, and not with "Maximum call stack size exceeded". A type that holds itself through an object with no name, such as the items of a named list, now gives its output. It stopped the run with the same message.

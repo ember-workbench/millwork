@@ -17,6 +17,7 @@ import {
 } from '../ir.js'
 import { camel, key, pascal } from '../names.js'
 import { withReadable } from '../patterns.js'
+import { alsoOf, decimalsOf } from '../read/form-rules.js'
 import { enumOf, objectOf, type Context } from './context.js'
 import { allowedEdit, enumChoice, sentence, type ChoiceEdit } from './form-choices.js'
 import {
@@ -32,12 +33,14 @@ import {
   groupSource,
   hasNullBranch,
   hasRaw,
+  isRawFieldless,
   isRawGroup,
   isRawObject,
   isRawTick,
   LIST_IN,
   LIST_OF,
   PLAIN_FILL_SOURCE,
+  rawNames,
   type RawTest,
 } from './form-groups.js'
 import { attribute, Code, pretty, tag } from './pretty.js'
@@ -268,8 +271,7 @@ const typed = (field: Pick<Field, 'nullable'>, type: string) =>
 function moreOf({ form }: Field, format?: string): Json {
   const { formats = [], more = [] } = form?.merged ?? {}
   const others = formats.filter(name => name !== format).map(name => ({ format: name }))
-  const parts = [...more, ...others]
-  return parts.length > 0 ? { allOf: parts } : {}
+  return alsoOf([...more, ...others])
 }
 
 /** The rule of a checkbox that must be on. */
@@ -398,14 +400,25 @@ function plainStart(field: Field, edit: Edit): unknown {
 
 // ---- the control of a field ----------------------------------------------------------
 
+/** The most digits after the point that `toFixed` writes. */
+const MOST_DECIMALS = 100
+
+/** A number with no exponent: a template cannot read `1e-7`. None for a very small number. */
+function decimal(value: unknown): string[] {
+  if (!is.number(value)) return []
+  if (Math.abs(value) >= 1) return [is.integer(value) ? String(BigInt(value)) : String(value)]
+  const decimals = decimalsOf(value)
+  return decimals > MOST_DECIMALS ? [] : [value.toFixed(decimals)]
+}
+
 function numberControl(field: Field): string[] {
   const { minimum, maximum, multipleOf } = field.rules ?? {}
   const limits = { min: minimum, max: maximum, step: multipleOf }
   return [
     '@control="number"',
-    ...Object.entries(limits)
-      .filter(([, limit]) => is.number(limit))
-      .map(([name, limit]) => `@${name}={{${limit}}}`),
+    ...Object.entries(limits).flatMap(([name, limit]) =>
+      decimal(limit).map(text => `@${name}={{${text}}}`),
+    ),
   ]
 }
 
@@ -1160,7 +1173,14 @@ class FormWriter {
     for (const type of this.formTypes.values()) {
       if (!this.constants.has(`${type.object.name}#model`)) continue
       const { name } = type.object
-      const open = namesOf(type.properties.filter(p => p.edit.kind === 'open'))
+      const known = new Set(type.object.fields.map(field => field.name))
+      const open = inSentence([
+        ...type.properties.filter(p => p.edit.kind === 'open').map(p => p.field.name),
+        ...rawNames(type.logic, isRawFieldless, known),
+        ...type.properties.flatMap(({ edit }) =>
+          edit.kind === 'schema' ? rawNames(edit.schema, isRawFieldless) : [],
+        ),
+      ])
       if (open)
         warn(`${name}: the form has no field for ${open}; give one in the block of the form`)
       const strict = namesOf(type.properties.filter(refusesNull))
