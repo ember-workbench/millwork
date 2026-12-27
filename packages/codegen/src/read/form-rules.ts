@@ -5,6 +5,7 @@ import is from '@sindresorhus/is'
 
 import { CHECKED_FORMATS } from '../codecs.js'
 import type { MergedRules, Rules } from '../ir.js'
+import { isUnreadable } from '../patterns.js'
 import { RULE_KEYS, rulesOf, type Schema } from './schema.js'
 
 type JsonType = NonNullable<MergedRules['json']>
@@ -62,15 +63,6 @@ function commonStep(a: number, b: number): number | undefined {
   return Number.isSafeInteger(step) ? step / scale : undefined
 }
 
-/** `true` when JavaScript can read a pattern. A form with another one stops at each submit. */
-function isReadable(pattern: string): boolean {
-  try {
-    return is.regExp(new RegExp(pattern, 'u'))
-  } catch {
-    return false
-  }
-}
-
 /** The strictest of the limits that the parts have for one rule. */
 const strictest = (rule: NumberRule, limits: readonly number[]): number =>
   /^max|Max/.test(rule) ? Math.min(...limits) : Math.max(...limits)
@@ -85,7 +77,7 @@ function stepsOf(steps: readonly number[]): number[] {
 
 /** The values of one rule that all count: one value, or more when no single value says the same. */
 function valuesOf(rule: keyof Rules, values: readonly unknown[]): readonly unknown[] {
-  if (rule === 'pattern') return values.filter(is.string).filter(isReadable)
+  if (rule === 'pattern') return values.filter(value => is.string(value) && !isUnreadable(value))
   const limits = values.filter(is.number)
   if (rule === 'multipleOf') return stepsOf(limits.filter(step => step > 0))
   return limits.length > 0 ? [strictest(rule, limits)] : []
@@ -165,7 +157,7 @@ function uncheckedIn(schema: Schema): string[] {
     ...(is.string(format) && !CHECKED_FORMATS.has(format) && !HINTS.has(format)
       ? [`format: ${format}`]
       : []),
-    ...(is.string(pattern) && !isReadable(pattern) ? ['pattern'] : []),
+    ...(isUnreadable(pattern) ? ['pattern'] : []),
     ...UNCHECKED.filter(rule => !is.undefined(schema[rule]) && schema[rule] !== false),
     ...choicesIn(schema),
   ]

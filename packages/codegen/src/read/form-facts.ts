@@ -4,6 +4,7 @@ import is from '@sindresorhus/is'
 
 import { FULL_FORMATS } from '../codecs.js'
 import type { Allowed, FormFacts, Rules } from '../ir.js'
+import { isUnreadable, readPattern } from '../patterns.js'
 import { choicesIn, mergedRules } from './form-rules.js'
 import { inlineSchema, type SchemaReader } from './inline.js'
 import { RULE_KEYS, rulesOf, type Located, type Schema } from './schema.js'
@@ -115,13 +116,8 @@ const LIMITS: Readonly<{ [K in keyof Rules]?: (value: number, limit: number) => 
 }
 
 /** `true` when a text matches a pattern, or when JavaScript cannot read the pattern. */
-function matches(value: string, pattern: string): boolean {
-  try {
-    return new RegExp(pattern, 'u').test(value)
-  } catch {
-    return true
-  }
-}
+const matches = (value: string, pattern: string): boolean =>
+  readPattern(pattern)?.test(value) ?? true
 
 /** `true` when the rules of a schema accept a number or a text. */
 function isInLimits(rules: Rules, value: unknown): boolean {
@@ -174,10 +170,11 @@ function itemsOf(schemas: readonly Located[]): Located[] {
     .map(({ schema, source }) => ({ schema: schema['items'] as Schema, source }))
 }
 
-/** The rules of a value with more than one schema. */
+/** The rules of a value with more than one schema, or with a pattern that no form can check. */
 function mergedOf(value: readonly Located[], items: readonly Located[]): Pick<FormFacts, 'merged'> {
   const schemas = value.map(({ schema }) => schema)
-  if (schemas.length < 2 && items.length < 2) return {}
+  const isPlain = schemas.length < 2 && items.length < 2
+  if (isPlain && !schemas.some(({ pattern }) => isUnreadable(pattern))) return {}
   const merged = mergedRules(schemas)
   if (items.length === 0) return { merged }
   // The options of a list have the allowed values of its items, and no other rule of an item.
@@ -235,6 +232,8 @@ export function plainSchema(reader: SchemaReader, property: Located, inlined: Sc
     ...more,
     ...others.map(name => ({ format: name })),
     ...schemas.map(schema => otherRules(reader, schema)).filter(rules => !hasAll(inlined, rules)),
+    // The form takes it out, with a warning.
+    ...schemas.flatMap(({ schema: { pattern } }) => (isUnreadable(pattern) ? [{ pattern }] : [])),
   ]
   const value: Schema = {
     type: isNullable ? [json, 'null'] : json,

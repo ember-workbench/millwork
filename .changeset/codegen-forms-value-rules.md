@@ -11,4 +11,5 @@ The forms of `formwright-forms` have the rules of a value that has more than one
 - In a part with logic, a number that can be `null` gets a number control. It had a text control, and the form refused each number.
 - When a person clears an optional value and the contract refuses the empty value, `@onSubmit` gets `null` in its place, or no value. The form showed an error before.
 - Codegen gives a warning for a rule that such a form does not check.
+- A `pattern` that JavaScript cannot read, such as `(?i)^x`, gives a warning. It stopped the form at each submit.
 - For each target: a `$ref` that leads only to itself stops the run with a clear error, and not with "Maximum call stack size exceeded".

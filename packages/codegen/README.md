@@ -169,9 +169,11 @@ when the contract accepts it.
   OpenAPI 3.0 and in draft-07. In OpenAPI, `nullable: true` next to a `$ref` always counts.
 - When no value can pass all the schemas, the form has no field for the value.
 - A form does not check `not`, `if`, `uniqueItems`, `contains`, `prefixItems`, an `anyOf` with more
-  than one option for a value, a `format` that its validator does not know, and a `pattern` that
-  JavaScript cannot read. Codegen gives a warning for such a rule of a value with more than one
-  schema. It gives no warning when the rule is in the only schema of the value.
+  than one option for a value, and a `format` that its validator does not know. Codegen gives a
+  warning for such a rule of a value with more than one schema. It gives no warning when the rule is
+  in the only schema of the value.
+- A form does not check a `pattern` that JavaScript cannot read, such as `(?i)^x` from Python.
+  Codegen always gives a warning for it.
 - A `$ref` that leads only to itself stops the run with an error.
 
 **Allowed values.** `enum` and `const` can have text, numbers and booleans, with or without a

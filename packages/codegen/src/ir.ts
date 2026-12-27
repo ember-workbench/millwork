@@ -101,7 +101,8 @@ export interface FormFacts {
   readonly allowedItems?: Allowed
   /**
    * The rules of a value with more than one schema: behind a `$ref`, in an `allOf`, or in the
-   * option of an `anyOf`. Not set for one schema: `rules` of the field has its rules.
+   * option of an `anyOf`. Not set for one schema: `rules` of the field has its rules. It is set
+   * when that schema has a `pattern` that JavaScript cannot read.
    */
   readonly merged?: MergedRules
 }

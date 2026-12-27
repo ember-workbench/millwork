@@ -6,21 +6,16 @@
 import is from '@sindresorhus/is'
 
 import { FULL_FORMATS } from '../codecs.js'
+import { readPattern } from '../patterns.js'
 
 type Json = Record<string, unknown>
 
 /** The most options that render as radio buttons, as in `<SchemaForm>`. */
 export const RADIO_LIMIT = 4
 
-/** `true` when a pattern does not match an empty text. A pattern that JavaScript cannot read does. */
-function isRefusedBy(pattern: unknown): boolean {
-  if (!is.string(pattern)) return false
-  try {
-    return !new RegExp(pattern, 'u').test('')
-  } catch {
-    return false
-  }
-}
+/** `true` when a pattern does not match an empty text. */
+const isRefusedBy = (pattern: unknown): boolean =>
+  is.string(pattern) && readPattern(pattern)?.test('') === false
 
 /** `true` when one schema refuses the value of a cleared control, and that value is not `null`. */
 function refusesBlank({ type, minLength, format, pattern, minItems }: Json): boolean {

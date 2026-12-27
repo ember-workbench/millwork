@@ -394,6 +394,59 @@ describe('a rule that a form cannot check', () => {
   })
 })
 
+describe('a pattern that JavaScript cannot read', () => {
+  const code = { type: 'string', pattern: '(?i)^x', minLength: 2 }
+  const warning = 'A: the form does not check "pattern" of "a"'
+
+  test('in the only schema of a text: the form works, and the run gives a warning', async () => {
+    const parts = await partsOf({ ...code, title: 'Code' })
+    expect(parts.schema).toBe("{ type: 'string', minLength: 2, title: 'Code' }")
+    expect(parts.warnings).toEqual([warning])
+    expect((await partsOf({ ...code, pattern: '^x' })).warnings).toEqual([])
+  })
+
+  test.each<[string, unknown]>([
+    ['in a part with logic', code],
+    ['the same, behind a $ref', ref('Code')],
+    ['the same, or null', orNull(ref('Code'))],
+  ])('%s', async (_, a) => {
+    const then = { properties: { a } }
+    const A = object({ on: { type: 'boolean' } }, { if: { required: ['on'] }, then })
+    const { text, warnings } = await forms(api({ A, Code: code }))
+    expect(text).toContain('minLength: 2')
+    expect(text).not.toContain('(?i)')
+    expect(warnings).toEqual([warning])
+  })
+
+  test('in a choice with no discriminator, and next to the $ref of an object', async () => {
+    const B = object({ code }, { title: 'B' })
+    const C = object({ c: { type: 'string' } }, { title: 'C' })
+    for (const a of [
+      { 'x-millwork': 'codec:latlng', oneOf: [B, C] },
+      { ...ref('B'), if: { required: ['code'] }, then: { required: ['c'] } },
+    ]) {
+      const { text, warnings } = await forms(api({ A: object({ a }), B }))
+      expect(text).toContain('minLength: 2')
+      expect(text).not.toContain('(?i)')
+      expect(warnings).toEqual(['A: the form does not check "pattern" of "code"'])
+    }
+  })
+
+  test('a value or a name that only looks like a pattern stays', async () => {
+    const then = {
+      properties: {
+        pattern: { type: 'string', enum: ['(?i)'] },
+        b: { const: { pattern: '(?i)' } },
+      },
+    }
+    const A = object({ on: { type: 'boolean' } }, { if: { required: ['on'] }, then })
+    const { text, warnings } = await forms(api({ A }))
+    expect(constantOf(text, 'aLogic')).toContain("pattern: { type: 'string', enum: ['(?i)'] }")
+    expect(constantOf(text, 'aLogic')).toContain("b: { const: { pattern: '(?i)' } }")
+    expect(warnings).toEqual([])
+  })
+})
+
 describe('a $ref that names itself', () => {
   test.each<[string, Record<string, unknown>]>([
     ['two names', { N: ref('M'), M: ref('N') }],

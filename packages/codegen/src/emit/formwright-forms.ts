@@ -16,6 +16,7 @@ import {
   type UnionType,
 } from '../ir.js'
 import { camel, key, pascal } from '../names.js'
+import { withReadable } from '../patterns.js'
 import { enumOf, objectOf, type Context } from './context.js'
 import { allowedEdit, enumChoice, sentence, type ChoiceEdit } from './form-choices.js'
 import {
@@ -506,6 +507,8 @@ class FormWriter {
   private readonly imports = new Imports()
   private readonly names = new Names()
   private readonly formTypes = new Map<string, FormType>()
+  /** The names of the properties with a `pattern` in a part with logic that a form cannot check. */
+  private readonly unreadable = new Map<string, Set<string>>()
   /** What `needs` found for each type and helper. */
   private readonly found = new Map<string, boolean>()
   /** The constant of the schema of each type, the choices of each enum and each part. */
@@ -583,9 +586,20 @@ class FormWriter {
     return field.schema ? rawEdit(field.schema as Json) : allowed
   }
 
+  /** A schema of the contract with no pattern that stops the validator of the form. */
+  private readable(owner: string, schema: Readonly<Json>, name = ''): Json {
+    const names = this.unreadable.get(owner) ?? new Set()
+    this.unreadable.set(owner, names)
+    return withReadable(schema, name, lost => names.add(lost))
+  }
+
   /** A property with its edit. The form reads more of a field than the other targets. */
   private propertyOf(owner: string, field: Field): Property {
-    const edit = this.fixedEdit(owner, field) ?? this.valueEdit(field)
+    const found = this.fixedEdit(owner, field) ?? this.valueEdit(field)
+    const edit: Edit =
+      found.kind === 'schema'
+        ? { ...found, schema: this.readable(owner, found.schema, field.name) }
+        : found
     const property = readFacts(field, edit)
     // Each object has a value for `constructor`, so a form cannot see that this group is empty.
     const isHidden = field.name in Object.prototype && isLooseObject(property)
@@ -623,7 +637,7 @@ class FormWriter {
       .filter(field => field.constant || !field.readOnly)
       .filter(field => !(entity && field.name === ID))
       .map(field => this.propertyOf(object.name, field))
-    const parts = (object.logic ?? []) as readonly Json[]
+    const parts = (object.logic ?? []).map(part => this.readable(object.name, part))
     const logic = parts.filter(part => !isCheck(part))
     const touched = new Set(logic.flatMap(touchedBy))
     const own = new Set(object.fields.map(field => field.name))
@@ -1107,6 +1121,8 @@ class FormWriter {
         const rules = inSentence(uncheckedOf(property))
         if (rules) warn(`${name}: the form does not check ${rules} of "${property.field.name}"`)
       }
+      for (const lost of this.unreadable.get(name) ?? [])
+        warn(`${name}: the form does not check "pattern" of "${lost}"`)
       if (type.checks.length > 0) {
         warn(
           `${name}: the oneOf or anyOf next to its properties only validates the form; it adds no field`,
