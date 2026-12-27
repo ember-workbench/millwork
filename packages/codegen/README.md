@@ -158,6 +158,9 @@ Know these points before you use a form with a group that can be empty:
   A shallow copy (`{ ...model }`) keeps the same groups.
 - The model must be a plain object. In a class with `@tracked` fields, or in a `trackedObject`, a
   group with no value stops the render.
+- Formwright 4.4.0 can show the error of a refused empty value at the choice of the option, when
+  the value is in the second option of a union or a later one. The form then cannot leave the
+  value out, and a person must fill it.
 - The form shows the default of a field in a new group. When a person changes nothing in the group,
   that default is not in the JSON. A new list row always has its defaults.
 
