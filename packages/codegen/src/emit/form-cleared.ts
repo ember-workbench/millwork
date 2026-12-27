@@ -79,18 +79,14 @@ function copyOf(value: unknown): Json {
   return Object.fromEntries(names.map(name => [name, (value as Json)[name]]))
 }
 
-/**
- * The path of each property with \`undefined\` in a model, as JSON. The validator throws for such a
- * value. An item of a list stays: the list needs its place.
- */
+/** The path of each \`undefined\` in a model, as JSON. The validator throws for such a value. */
 function missingIn(value: unknown, path: string[] = [], seen = new Set<unknown>()): string[] {
   if (typeof value !== 'object' || value === null || seen.has(value)) return []
   seen.add(value)
-  return Object.entries(copyOf(value)).flatMap(([name, item]) =>
-    item === undefined && !Array.isArray(value)
-      ? [JSON.stringify([...path, name])]
-      : missingIn(item, [...path, name], seen),
-  )
+  return Object.entries(value).flatMap(([name, item]) => {
+    const place = [...path, name]
+    return item === undefined ? [JSON.stringify(place)] : missingIn(item, place, seen)
+  })
 }
 
 /** The path of an issue when it names an empty property, as JSON. An item of a list stays. */

@@ -301,31 +301,39 @@ export function plainSchema(
   open: readonly string[],
 ): Schema {
   const located = appliedTo(reader, property)
-  const types = typesOf(located.map(({ schema }) => schema))
-  const isObject = located.some(({ schema }) => is.plainObject(schema['properties']))
-  if (located.length < 2 || isObject || types?.includes('object')) return inlined
   const places = located.flatMap(at => targetOf(reader, at)).map(({ source }) => placeOf(source))
   // A type that holds itself stops here, so `inlined` does not have this value.
-  if (places.some(place => open.includes(place))) return inlined
+  const isCut = places.some(place => open.includes(place))
+  if (located.length < 2 || isCut || located.some(({ schema }) => isGroup(schema))) return inlined
   const verdict = nullVerdict(reader, property, [])
-  const [value, more] = valueOf(located, verdict === true)
-  // Two options of a `oneOf` can both accept `null`: then the value refuses it.
-  if (!types && !('enum' in value) && verdict === false) more.push({ not: { type: 'null' } })
-  // With no type and no list of values, the parts can be objects: they stay as they are.
-  const isPlain = !!types || 'enum' in value || !located.some(({ schema }) => canBeObject(schema))
-  const kept = pick(
-    inlined,
-    keyword => !VALUE_KEYWORDS.has(keyword) && !(isPlain && PART_KEYWORDS.has(keyword)),
-  )
-  const { top, parts } = isPlain
-    ? restOf({ reader, located, inlined, open: [...open, ...places] }, kept)
-    : {
-        top: kept,
-        parts: more.length > 0 && 'anyOf' in kept ? [pick(kept, k => k === 'anyOf')] : [],
-      }
-  const plain = { ...top, ...value, ...alsoOf([...more, ...parts]) }
+  const plain = oneSchema({ reader, located, inlined, open: [...open, ...places] }, verdict)
   return isEqual(plain, inlined) ? inlined : plain
 }
+
+/** `true` for the schema of an object. */
+const isGroup = (schema: Schema): boolean =>
+  is.plainObject(schema['properties']) || [schema['type']].flat().includes('object')
+
+/** The one schema of a plain value. `verdict` says if the value accepts `null`. */
+function oneSchema(value: PlainValue, verdict: boolean | undefined): Schema {
+  const { located, inlined } = value
+  const types = typesOf(located.map(({ schema }) => schema))
+  const [own, more] = valueOf(located, verdict === true)
+  const isTyped = !!types || 'enum' in own
+  // Two options of a `oneOf` can both accept `null`: then the value refuses it.
+  if (!isTyped && verdict === false) more.push({ not: { type: 'null' } })
+  // With no type and no list of values, the parts can be objects: they stay as they are.
+  const isPlain = isTyped || !located.some(({ schema }) => canBeObject(schema))
+  const isWritten = (keyword: string) =>
+    VALUE_KEYWORDS.has(keyword) || (isPlain && PART_KEYWORDS.has(keyword))
+  const kept = pick(inlined, keyword => !isWritten(keyword))
+  const { top, parts } = isPlain ? restOf(value, kept) : { top: kept, parts: choiceOf(kept, more) }
+  return { ...top, ...own, ...alsoOf([...more, ...parts]) }
+}
+
+/** The choice of a schema, when `more` takes its place. */
+const choiceOf = (kept: Schema, more: readonly Schema[]): Schema[] =>
+  'anyOf' in kept && more.length > 0 ? [{ anyOf: kept['anyOf'] }] : []
 
 /** `true` when a schema with no `type` can be for an object. */
 const canBeObject = (schema: Schema): boolean =>

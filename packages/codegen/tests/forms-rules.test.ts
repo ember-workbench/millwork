@@ -285,7 +285,15 @@ describe('the keywords next to a $ref', () => {
 
 describe('a value in a part with logic', () => {
   const Tags = { type: 'array', items: { type: 'string', enum: ['a', 'b'] }, maxItems: 2 }
-  const named = { Sku, Qty, Tags, Any: { maxLength: 2 }, Five: { const: 5 } }
+  const Union = { oneOf: [object({ b: { type: 'string' } }), object({ c: { type: 'string' } })] }
+  const named = { Sku, Qty, Tags, Union, Any: { maxLength: 2 }, Five: { const: 5 } }
+  const rules = [{ minLength: 3 }, { enum: ['xy'] }]
+  /** An object with more than one schema stays as it is: the form shows its fields. */
+  const objects = [
+    both({ type: 'object', additionalProperties: { type: 'string' } }, { minProperties: 1 }),
+    both({ properties: { b: { type: 'string' } } }, { title: 'B' }),
+    both({ required: ['b'] }, { title: 'B' }),
+  ]
   const notThree = { ...Qty, type: ['integer', 'null'], anyOf: [{ not: { const: 3 } }] }
 
   /** The schema of `a` that `<SchemaFields>` gets. */
@@ -372,6 +380,23 @@ describe('a value in a part with logic', () => {
       { ...ref('Tags'), items: { maxLength: 1 } },
       { ...Tags, anyOf: [{ items: { maxLength: 1 } }] },
     ],
+    [
+      'two patterns and a choice with no type',
+      { ...ref('Any'), allOf: [{ pattern: '^x' }, { pattern: 'y$' }], anyOf: rules },
+      {
+        maxLength: 2,
+        pattern: '^x',
+        allOf: [{ pattern: '^x' }, { pattern: 'y$' }],
+        anyOf: [{ allOf: [{ pattern: 'y$' }, { anyOf: rules }] }],
+      },
+    ],
+    ['a union or null', orNull(ref('Union')), orNull(Union)],
+    ...objects.map(a => ['an object with a rule', a, a] as [string, unknown, object]),
+    [
+      'null, when no other value can pass',
+      { anyOf: [both(Qty, { minimum: 10 }), { type: 'null' }] },
+      { enum: [null], 'x-formwright': { hidden: true } },
+    ],
     ['a constant with no type', { ...ref('Five'), minimum: 1 }, { minimum: 1, enum: [5] }],
     [
       'a choice',
@@ -386,6 +411,8 @@ describe('a value in a part with logic', () => {
     expect(await logicOf({ ...ref('Tags'), maxItems: 1 }, named, '3.0.3')).toEqual(Tags)
     expect(await logicOf({ ...ref('Any'), maxLength: 1 }, named, '3.0.3')).toEqual({ maxLength: 2 })
     expect(await logicOf({ ...ref('Any'), enum: ['a'] }, named, '3.0.3')).toEqual({ maxLength: 2 })
+    const not = { ...ref('Any'), not: { const: 'a' } }
+    expect(await logicOf(not, named, '3.0.3')).toEqual({ maxLength: 2 })
     const inner = { allOf: [{ ...ref('Any'), minLength: 1 }] }
     expect(await logicOf(inner, named, '3.0.3')).toEqual({ maxLength: 2 })
     const list = { ...ref('Tags'), uniqueItems: true, items: { maxLength: 1 } }
@@ -411,6 +438,15 @@ describe('a value in a part with logic', () => {
     expect(own.warnings).toEqual([])
     const choice = { 'x-millwork': 'codec:latlng', oneOf: [object({ a }), object({ c: Sku })] }
     expect((await forms(api({ ...named, A: object({ choice }) }))).warnings).toEqual([warning])
+  })
+
+  test('a value that the contract hides on purpose gives no warning', async () => {
+    const a = { enum: ['x'], 'x-formwright': { hidden: true } }
+    const A = object(
+      { on: { type: 'boolean' } },
+      { dependentSchemas: { on: { properties: { a } } } },
+    )
+    expect((await forms(api({ A }))).warnings).toEqual([])
   })
 
   test('no value can pass: the form has no helper for a checkbox', async () => {

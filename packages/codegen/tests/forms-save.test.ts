@@ -731,6 +731,7 @@ describe('a form with no group: a value that a person clears', () => {
       },
     })
     await expect(form.submit(broken as Json)).rejects.toThrow('broken')
+    await expect(form.submit(undefined as unknown as Json)).rejects.toThrow('not supported')
     const hole = await open(list, {})
     await expect(hole.form.submit({ a: [undefined] })).rejects.toThrow('not supported')
   })

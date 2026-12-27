@@ -133,11 +133,44 @@ describe.each(cases)('a type that holds itself through %s, %s', (_, path, shape)
   })
 })
 
-test.each<[string, Json]>([
-  ['a list', ref('List')],
-  ['a list or null', orNull(ref('List'))],
-  ['a rule next to the $ref', { ...ref('List'), minItems: 1, not: ref('List') }],
-])('a part with logic that holds itself through %s has an end', async (_, more) => {
+test('a place that a named object leads back to has a type for each name, as before', async () => {
+  const schemas = {
+    Article: object({ first: ref('Node/properties/top') }),
+    Person: object({ node: ref('Node/properties/top') }),
+    Node: object({ top: object({ text, owner: ref('Person') }) }),
+  }
+  const read = () => contract('api.json', Object.keys(schemas), schemas)
+  const { types } = await readContract({ source: { path: 'api.json' } }, { read })
+  const names = ['ArticleFirst', 'PersonNode', 'Person', 'Article', 'NodeTop', 'Node']
+  expect([...types.keys()].sort()).toEqual(names.sort())
+  const person = types.get('Person')
+  expect(person?.kind === 'object' && person.fields[0]?.type).toEqual({
+    kind: 'ref',
+    name: 'PersonNode',
+  })
+})
+
+test('a part with many lists in each other is read one time', async () => {
+  const deep = (level: number): Json =>
+    level === 0 ? text : orNull(listOf(object({ [`l${level}`]: deep(level - 1) })))
+  const then = { properties: { more: deep(24) } }
+  const schemas = { Article: object({ text }, { if: { required: ['text'] }, then }) }
+  const files = await generate(
+    { source: { path: 'api.json' }, targets: ['formwright-forms'] },
+    {
+      read: () => contract('api.json', Object.keys(schemas), schemas),
+      format: source => source,
+      warn: () => {},
+    },
+  )
+  expect(files.get('forms.gts')).toContain('l24: {')
+})
+
+test.each<[string, Json, number]>([
+  ['a list', ref('List'), 1],
+  ['a list or null', orNull(ref('List')), 1],
+  ['a rule next to the $ref', { ...ref('List'), items: { minProperties: 1 } }, 1],
+])('a part with logic that holds itself through %s has an end', async (_, more, levels) => {
   const schemas = {
     Article: object({ text }, { if: { required: ['text'] }, then: { properties: { more } } }),
     List: listOf(object({ text, inner: orNull(ref('List')) })),
@@ -150,7 +183,9 @@ test.each<[string, Json]>([
       warn: () => {},
     },
   )
-  expect(files.get('forms.gts')).toContain('more: {')
+  const source = files.get('forms.gts')!
+  expect(source).toContain('more: {')
+  expect(source.split('inner: ')).toHaveLength(levels + 1)
 })
 
 test('an allOf that holds itself through a property adds nothing', async () => {
