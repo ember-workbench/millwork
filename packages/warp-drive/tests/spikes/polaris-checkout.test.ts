@@ -5,7 +5,7 @@ import { recordIdentifierFor } from '@warp-drive/core'
 import { checkout, commit } from '@warp-drive/core/reactive'
 import { describe, expect, test } from 'vitest'
 
-import { polarisStore, push, resource, warpDriveVersion } from './-store.js'
+import { keepsSiblingEdits, polarisStore, push, resource, warpDriveVersion } from './-store.js'
 
 type Order = { note: string; shipTo: { city: string; zip: string } }
 
@@ -89,17 +89,13 @@ describe(`Polaris mode on @warp-drive/core ${warpDriveVersion}`, () => {
     expect(record.note).toBe('changed')
   })
 
-  // The S2 upstream bug (docs/adr/upstream-nested-setattr.md), reached through the record API:
-  // a schema-object write calls `cache.setAttr(key, ['shipTo', 'city'], value)`.
-  test.fails(
-    'a schema-object edit set back to the remote value keeps the sibling edit',
-    async () => {
-      const { record } = setup()
-      const editable = await checkout<Order>(record)
-      editable.shipTo.city = 'B'
-      editable.shipTo.zip = '2'
-      editable.shipTo.city = 'A'
-      expect(editable.shipTo.zip).toBe('2')
-    },
-  )
+  test('reverting a schema-object edit checks the sibling edit for this WarpDrive version', async () => {
+    const { record } = setup()
+    const editable = await checkout<Order>(record)
+    editable.shipTo.city = 'B'
+    editable.shipTo.zip = '2'
+    editable.shipTo.city = 'A'
+    expect(editable.shipTo.city).toBe('A')
+    expect(editable.shipTo.zip).toBe(keepsSiblingEdits ? '2' : '1')
+  })
 })

@@ -5,7 +5,7 @@ import { recordIdentifierFor } from '@warp-drive/core'
 import { checkout } from '@warp-drive/core/reactive'
 import { describe, expect, test } from 'vitest'
 
-import { polarisStore, push, resource, warpDriveVersion } from './-store.js'
+import { keepsSiblingEdits, polarisStore, push, resource, warpDriveVersion } from './-store.js'
 
 function setup(attributes: Parameters<typeof resource>[2]) {
   const store = polarisStore({
@@ -46,24 +46,15 @@ describe(`S2 on @warp-drive/json-api ${warpDriveVersion}`, () => {
     expect(cache.changedAttrs(key)).toEqual({})
   })
 
-  // Upstream bug: when a nested write equals the remote value, `setAttr` does not write the
-  // value. It deletes ALL local changes of the top-level field when the local and remote JSON
-  // differ. So the `zip` edit is lost. Same code in 5.8.0 and 5.9.1.
-  test.fails('a nested edit set back to the remote value keeps the sibling edits', () => {
-    const { cache, key } = setup({ shipTo: { city: 'A', zip: '1' } })
+  test('reverting a nested edit checks the sibling edit for this WarpDrive version', () => {
+    const remote = { city: 'A', zip: '1' }
+    const edited = { city: 'A', zip: '2' }
+    const { cache, key } = setup({ shipTo: remote })
     cache.setAttr(key, ['shipTo', 'city'], 'B')
     cache.setAttr(key, ['shipTo', 'zip'], '2')
     cache.setAttr(key, ['shipTo', 'city'], 'A')
-    expect(cache.getAttr(key, 'shipTo')).toEqual({ city: 'A', zip: '2' })
-  })
-
-  test('the sibling edit is lost (the actual upstream behavior)', () => {
-    const { cache, key } = setup({ shipTo: { city: 'A', zip: '1' } })
-    cache.setAttr(key, ['shipTo', 'city'], 'B')
-    cache.setAttr(key, ['shipTo', 'zip'], '2')
-    cache.setAttr(key, ['shipTo', 'city'], 'A')
-    expect(cache.getAttr(key, 'shipTo')).toEqual({ city: 'A', zip: '1' })
-    expect(cache.changedAttrs(key)).toEqual({})
+    expect(cache.getAttr(key, 'shipTo')).toEqual(keepsSiblingEdits ? edited : remote)
+    expect(cache.changedAttrs(key)).toEqual(keepsSiblingEdits ? { shipTo: [remote, edited] } : {})
   })
 
   // Upstream bug: with no remote value, `setAttr` calls `structuredClone(undefined)` and then
