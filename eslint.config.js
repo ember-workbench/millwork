@@ -1,5 +1,11 @@
 import js from '@eslint/js'
+import emberTemplates from 'eslint-plugin-ember/configs/template-lint-migration'
+import ember from 'eslint-plugin-ember/recommended'
+import globals from 'globals'
 import tseslint from 'typescript-eslint'
+
+// The example app. It has its own project (ember-tsc).
+const emberFiles = ['examples/ember-app/{app,tests}/**/*.{ts,gts}']
 
 export default tseslint.config(
   {
@@ -7,8 +13,9 @@ export default tseslint.config(
       '**/dist/**',
       '**/*.d.ts',
       '.claude/**',
-      // Standalone StackBlitz apps, each with its own tooling.
-      'examples/**',
+      // The build tooling of the example app, kept as ember-cli generates it.
+      'examples/*/config/**',
+      'examples/*/*.{mjs,cjs}',
       'docs/**',
       // The site assembled for a local preview (CONTRIBUTING.md, The website).
       '_site/**',
@@ -96,6 +103,18 @@ export default tseslint.config(
     files: ['packages/cli/**/*.mjs'],
     languageOptions: {
       globals: { console: 'readonly', process: 'readonly' },
+    },
+  },
+  // The example app: `.gts` needs the Ember parser. These rules do not use type information.
+  ...[ember.configs.base, ember.configs.gts].map(config => ({ ...config, files: emberFiles })),
+  // The rules of ember-template-lint, as rules of eslint-plugin-ember.
+  ...emberTemplates.map(config => ({ ...config, files: emberFiles })),
+  {
+    files: emberFiles,
+    languageOptions: {
+      parser: ember.parser,
+      parserOptions: { projectService: false, project: null },
+      globals: globals.browser,
     },
   },
 )
