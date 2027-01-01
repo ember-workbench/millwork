@@ -60,6 +60,46 @@ describe('FR-8: follow relative file refs', () => {
     })
   })
 
+  const other = { $ref: 'other.json' }
+  const places: Record<string, unknown> = {
+    ...Object.fromEntries(
+      ['properties', '$defs', 'definitions', 'patternProperties', 'dependentSchemas'].map(word => [
+        word,
+        { a: other },
+      ]),
+    ),
+    ...Object.fromEntries(
+      [
+        'items',
+        'additionalProperties',
+        'not',
+        'if',
+        'then',
+        'else',
+        'contains',
+        'propertyNames',
+        'unevaluatedItems',
+        'unevaluatedProperties',
+      ].map(word => [word, other]),
+    ),
+    ...Object.fromEntries(
+      ['allOf', 'anyOf', 'oneOf', 'prefixItems'].map(word => [word, [{}, other]]),
+    ),
+  }
+
+  // `--watch` watches these files.
+  test.each(Object.entries(places))(
+    'a ref in %s names a file of the contract',
+    async (word, value) => {
+      const { read } = files({
+        'root.json': { title: 'Root', type: 'object', $defs: { Part: { [word]: value } } },
+        'other.json': { title: 'Other', type: 'string' },
+      })
+      const found = await sourceFiles({ source: { path: 'root.json' } }, { read })
+      expect(found).toEqual(['root.json', 'other.json'])
+    },
+  )
+
   test('a ref to a whole file gives the root type of that file', async () => {
     const contract = await graph()
     expect(contract.types.get('LineItem')).toMatchObject({

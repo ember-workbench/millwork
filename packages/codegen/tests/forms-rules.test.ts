@@ -419,6 +419,33 @@ describe('a value in a part with logic', () => {
     expect(await logicOf(list, named, '3.0.3')).toEqual(Tags)
   })
 
+  test.each<[string, object]>([
+    ['type', { type: 'integer' }],
+    ['format', { format: 'email' }],
+    ['const', { const: 'a' }],
+  ])('OpenAPI 3.0: %s next to a $ref does not count', async (_, rule) => {
+    expect(await logicOf({ ...ref('Any'), ...rule }, named, '3.0.3')).toEqual({ maxLength: 2 })
+  })
+
+  const listRules = {
+    additionalItems: false,
+    contains: { const: 'x' },
+    maxContains: 1,
+    minContains: 1,
+    prefixItems: [{ const: 'x' }],
+    unevaluatedItems: false,
+    uniqueItems: true,
+  }
+
+  test.each(Object.entries(listRules))(
+    'the rule %s of a list: each part keeps its own, and in OpenAPI 3.0 it does not count',
+    async (word, rule) => {
+      expect(await logicOf({ ...ref('Tags'), [word]: rule }, named, '3.0.3')).toEqual(Tags)
+      const a = { allOf: [ref('Tags'), { [word]: rule }] }
+      expect(await logicOf(a, named)).toEqual({ ...Tags, anyOf: [{ [word]: rule }] })
+    },
+  )
+
   test.each<[string, unknown]>([
     ['bounds', both(Qty, { minimum: 10 })],
     ['a list of values', both({ enum: [1, 2] }, { minimum: 5 })],
@@ -650,6 +677,7 @@ describe('a form with an optional plain value', () => {
 
   test.each<[string, unknown]>([
     ['a number', { type: 'integer' }],
+    ['a number with a fraction', { type: 'number' }],
     ['a text with a rule', { type: 'string', minLength: 2 }],
     ['a text with a pattern', { type: 'string', pattern: '^x' }],
     ['a text with a format', { type: 'string', format: 'date' }],
@@ -672,6 +700,11 @@ describe('a form with an optional plain value', () => {
     ['a checkbox', { type: 'boolean' }],
     ['radio buttons', { type: 'string', enum: ['a', 'b'] }],
     ['radio buttons with numbers', { enum: [1, 2] }],
+    ['the longest list of radio buttons', { type: 'string', enum: seven.slice(0, 4) }],
+    ['radio buttons with a rule', { type: 'string', enum: ['aa', 'bb'], minLength: 2 }],
+    ['a text with a pattern that JavaScript cannot read', { type: 'string', pattern: '(?i)^x' }],
+    ['a list with no limit', { type: 'array', items: { type: 'string', enum: seven } }],
+    ['a number or null with a rule for a text', { type: ['integer', 'null'], minLength: 2 }],
   ])('%s needs no helper', async (_, a) => {
     const { text } = await one(a)
     expect(text).toContain('validator = jsonSchema<AFormModel>')
@@ -690,6 +723,45 @@ describe('a form with an optional plain value', () => {
     expect((await forms(api(logic({ ...code, required: ['code'] })))).text).not.toContain(
       'clearedSchema',
     )
+  })
+
+  const then = (code: unknown, more: object = {}) =>
+    forms(
+      api({
+        A: object(
+          { on: { type: 'boolean' } },
+          { if: { required: ['on'] }, then: { properties: { code }, ...more } },
+        ),
+      }),
+    )
+  const long = { minLength: 2 }
+  const plain = { maxLength: 9 }
+
+  test.each<[string, unknown]>([
+    ['an allOf in an option', { anyOf: [plain, { allOf: [plain, long] }] }],
+    ['an option of an anyOf', { anyOf: [plain, long] }],
+    ['an option of a oneOf', { oneOf: [plain, long] }],
+  ])('a rule of the logic in %s: the form can leave out a cleared value', async (_, code) => {
+    expect((await then(code)).text).toContain('clearedSchema<AFormModel>')
+  })
+
+  test.each<[string, unknown]>([
+    ['a constant that is a checkbox', { const: false }],
+    ['a constant null', { const: null }],
+    ['a constant that is an empty text', { const: '' }],
+    ['radio buttons with a rule', { type: 'string', enum: ['aa', 'bb'], minLength: 2 }],
+    ['a pattern that JavaScript cannot read', { type: 'string', pattern: '(?i)^x' }],
+    ['options with no rule for an empty text', { anyOf: [plain, { pattern: '^x?$' }] }],
+  ])('%s in the logic needs no helper', async (_, code) => {
+    expect((await then(code)).text).toContain('validator = jsonSchema<AFormModel>')
+  })
+
+  test.each(['anyOf', 'oneOf'])('a required value of the logic with null in its %s', async word => {
+    const required = { required: ['code'] }
+    const code = (...options: object[]) => ({ [word]: options })
+    const nullable = code(long, plain, { type: 'null' })
+    expect((await then(nullable, required)).text).toContain('clearedSchema<AFormModel>')
+    expect((await then(code(long, plain), required)).text).not.toContain('clearedSchema')
   })
 
   test('one module has one helper: the helper of a group does this too', async () => {
