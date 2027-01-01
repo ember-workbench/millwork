@@ -130,6 +130,19 @@ describe('valueField() on a Polaris record', () => {
     expect(rate?.toString()).toBe('0.5')
   })
 
+  test('the memo follows a local write on the editable record, and keeps the remote value', async () => {
+    const { record } = setup()
+    const editable = await checkout<Order>(record)
+    const remote = editable.total
+    editable.total = Money.fromDecimal('9.00', 'EUR')
+    const local = editable.total
+    expect(local.toString()).toBe('9.00 EUR')
+    expect(editable.total).toBe(local)
+    expect(local).not.toBe(remote)
+    expect(record.total.toDecimalString()).toBe('19.99')
+    expect(record.total).toBe(record.total)
+  })
+
   test('a set of an equal value back to the remote value clears the change', async () => {
     const { store, record } = setup()
     const editable = await checkout<Order>(record)

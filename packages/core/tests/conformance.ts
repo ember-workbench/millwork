@@ -25,6 +25,8 @@ export interface ConformanceCases<Raw, Options> {
 /**
  * The shared codec conformance suite. It adds one `test` for each rule: round trip, bad
  * input, `equals`, freeze, and JSON-safe raw. Call it at the top level of a test file.
+ * With no samples, it adds only the bad input tests: the other rules read the samples, so
+ * their tests would check nothing.
  */
 export function conformance<Raw, Value, Options>(
   codec: Codec<Raw, Value, Options>,
@@ -63,6 +65,8 @@ export function conformance<Raw, Value, Options>(
         }
       },
     )
+
+  if (cases.samples.length === 0) return
 
   test(`${codec.name}: equals is reflexive and symmetric`, () => {
     for (const sample of cases.samples) {
