@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { Money, Shape, codecs, field, money, type ShapeArray } from '@millwork-ts/core'
 import { withDefaults } from '@warp-drive/legacy/model/migration-support'
+import { build } from 'esbuild'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
@@ -22,13 +23,38 @@ const read = (path: string) =>
 const runtimeImports = (path: string) =>
   [...read(path).matchAll(/^(?:import|export) (?!type )[^;]*? from '([^']+)'/gm)].map(m => m[1])
 
+/** The packages that an entry of `src/` imports at run time, also through its other modules. */
+async function runtimePackages(entry: string): Promise<string[]> {
+  const found = new Set<string>()
+  await build({
+    entryPoints: [fileURLToPath(new URL(`../src/${entry}`, import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'record-packages',
+        setup({ onResolve }) {
+          onResolve({ filter: /^[^.]/ }, ({ path, kind }) => {
+            if (kind === 'entry-point') return undefined
+            found.add(path)
+            return { path, external: true }
+          })
+        },
+      },
+    ],
+  })
+  return [...found].sort()
+}
+
 describe('the legacy entry', () => {
   // An app on ember-data 5.8 can have a second @warp-drive/core installed. If a transform
   // loaded it, WarpDrive would throw "Multiple versions of WarpDrive detected".
-  test('loads no WarpDrive code at run time', () => {
-    for (const file of ['src/legacy.ts', 'src/fields.ts']) {
-      expect(runtimeImports(file).filter(spec => spec?.startsWith('@warp-drive'))).toEqual([])
-    }
+  test('loads no WarpDrive code at run time', async () => {
+    // The control: the main entry loads WarpDrive, through transformation.ts.
+    expect(await runtimePackages('index.ts')).toContain('@warp-drive/core')
+    expect(await runtimePackages('legacy.ts')).toEqual(['@millwork-ts/core', '@sindresorhus/is'])
   })
 
   test('each core codec has an app-js transform, and the map names each file', () => {
