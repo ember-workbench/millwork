@@ -28,6 +28,12 @@ export const warpDriveVersion: string = JSON.parse(
   ),
 ).version
 
+// WarpDrive #11159 first shipped in 5.10.0-alpha.10.
+const [major, minor] = warpDriveVersion.split('.').map(Number)
+const alpha = /^5\.10\.0-alpha\.(\d+)/.exec(warpDriveVersion)
+export const keepsSiblingEdits =
+  (major > 5 || (major === 5 && minor >= 10)) && (alpha === null || Number(alpha[1]) >= 10)
+
 type Options = Omit<StoreSetupOptions<JSONAPICache>, 'cache'>
 
 /** A Polaris-mode store: `useRecommendedStore` with the JSON:API cache. */
