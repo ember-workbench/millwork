@@ -1,5 +1,13 @@
 # @millwork-ts/dinero
 
+## 1.4.0
+
+### Patch Changes
+
+- 66a70fa: The `dinero` codec has three fixes. `equals` no longer throws when the scales of two amounts are far apart. A scale larger than 1000 on the wire is now bad input. The `currencies` option now finds a code that is not in upper case, such as `sUSD`.
+- Updated dependencies [3c5f3b6]
+  - @millwork-ts/core@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes

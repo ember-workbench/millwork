@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/temporal",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Millwork codecs for the Temporal API: PlainDate, Instant, ZonedDateTime, Duration and more.",
   "keywords": [
     "temporal",

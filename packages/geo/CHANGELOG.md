@@ -1,5 +1,12 @@
 # @millwork-ts/geo
 
+## 1.4.0
+
+### Patch Changes
+
+- Updated dependencies [3c5f3b6]
+  - @millwork-ts/core@1.4.0
+
 ## 1.3.0
 
 ### Patch Changes
