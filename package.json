@@ -17,7 +17,6 @@
     "format:check": "prettier --check .",
     "test": "vitest run && node --test scripts/*.test.mjs packages/cli/tests/*.test.mjs",
     "clean": "rm -rf packages/*/dist packages/*/*.tsbuildinfo",
-    "release": "pnpm clean && pnpm build && node scripts/release-kit/publish.mjs",
     "docs:api": "typedoc && node scripts/llms-full.mjs"
   },
   "devDependencies": {

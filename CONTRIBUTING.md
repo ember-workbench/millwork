@@ -93,18 +93,24 @@ python3 -m http.server 8766 --directory _site
 
 ## Releases
 
-Add a changeset (`pnpm changeset`) to each PR that changes a published package. The release
-flow is the same as in real-enums: `release.yml` opens the version PR, and a `v*` tag
-publishes. It publishes each version that is not on npm through
-`scripts/release-kit/publish.mjs`, with OIDC trusted publishing and provenance. An optional `NPM_TOKEN` secret publishes a package that has no trust setting yet.
+The [release kit](https://github.com/ember-workbench/release-kit) manages releases through `.github/workflows/release.yml`.
+Each push to `main` starts Changesets and CI in parallel.
+Changesets opens a draft version PR when changesets are pending. Updates preserve its draft or ready state.
 
-`release.yml` and `scripts/release-kit/` come from the Ember Workbench release kit. Do not edit
-them. Change `release-kit.json`, then run `node scripts/release-kit/release-kit.mjs`. The test
-`scripts/release-kit.test.mjs` fails when they are not current. `scripts/release-kit/README.md`
-has the details.
+1. Add a changeset with `pnpm changeset` for each change to a published package.
+2. Review the proposed versions and changelogs in the version PR.
+3. Select **Ready for review** to run product tests. All draft PRs skip these tests.
+4. Merge the version PR after the checks pass.
+
+After CI passes on the merge commit, the release App verifies the version changes and creates the tag.
+The tag starts automatic publication. You can ignore the generic Changesets suggestion to publish manually.
+The npm job uses trusted publishing with provenance and skips published versions.
+The optional `NPM_TOKEN` supports packages without trusted publishing.
+
+For the local tools, install dependencies in an adjacent `release-kit` checkout with `npm ci`.
 
 **A new package** cannot publish through OIDC until its name is on npm: npm sets a trusted
 publisher only for a name that exists. Before the version PR that adds the package merges, claim
-the name from your laptop with `node scripts/release-kit/claim.mjs <name> --yes`. It publishes a
+the name from your laptop with `node ../release-kit/tools/claim.mjs <name> --yes`. It publishes a
 deprecated 0.0.0 stub with 2FA, and sets `ember-workbench/millwork` / `release.yml` as the trusted
 publisher. The tag release then publishes the first real version through OIDC.
