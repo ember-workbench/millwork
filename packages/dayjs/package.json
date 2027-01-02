@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/dayjs",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Millwork codecs for Day.js: Dayjs and durations.",
   "keywords": [
     "dayjs",

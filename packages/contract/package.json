@@ -1,6 +1,6 @@
 {
   "name": "@millwork-ts/contract",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Run-time helpers for code from @millwork-ts/codegen: the Real Enums codec bridge and the JSON:API normalizer for REST and GraphQL responses.",
   "keywords": [
     "millwork",
