@@ -21,7 +21,6 @@ export default tseslint.config(
       '_site/**',
       // The Workbench footer kit, a copy from joegaudet.github.io (workbench-footer.json).
       'scripts/workbench-footer/**',
-      'scripts/release-kit/**',
       // The copy of buildIndex from the Scribe bundle (scripts/scribe-palette/sync.mjs).
       'scripts/scribe-palette/build-index.mjs',
       // The copies that the CLI gives, built from packages/*/src (packages/cli/lib/build-registry.mjs).
